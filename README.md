@@ -74,14 +74,18 @@ Then open **Jira settings → Apps → Precedent → Load demo scenario**. It cr
 project, an incidents project with past incidents linked to their causing changes, and a Confluence space with
 runbooks and postmortems. Every demo item is labelled `precedent-demo` and marked as synthetic data.
 
+**Reset demo** (same page) runs the story again from Blocked. Old demo issues and pages are retired, not deleted:
+they get a `[stale demo]` prefix and a `precedent-stale` label, so no check finds them. Their accepted risks and
+ledger entries are cleared, and the Confluence space is reused. Tip for a clean board: filter `labels != precedent-stale`.
+
 ## Results (demo site)
 
 - The seeded hero change is **Blocked: 1 must-fix + 2 to review**. The search covers 3 incidents, 3 pages and the
   owner of `checkout-api`.
 - Full loop verified on the demo site: Blocked → fix → fix → acknowledge → Ready → released, and the follow-up
   incident shows the recorded history.
-- 23 tests: verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
-  backlink, release gate, map ↔ finding links, post-release wording.
+- 24 tests: verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
+  backlink, release gate, map ↔ finding links, post-release wording, reset scope.
 
 ## Data and privacy
 

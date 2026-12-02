@@ -35,9 +35,18 @@ export const jira = {
   del: async (r) => handle(await who().requestJira(r, { method: 'DELETE' }), `DELETE ${path(r)}`),
 };
 
+// Forge throws some errors (e.g. NEEDS_AUTHENTICATION_ERR) before any HTTP response; name the call so logs say which.
+const tag = (what) => (e) => {
+  e.message = `${what}: ${e.message}`;
+  throw e;
+};
+const send = (r, opts) => who().requestConfluence(r, opts).catch(tag(`${opts?.method ?? 'GET'} ${path(r)}`));
+
 export const confluence = {
-  get: async (r) => handle(await who().requestConfluence(r, { headers: { Accept: 'application/json' } }), `GET ${path(r)}`),
-  post: async (r, body) => handle(await who().requestConfluence(r, { method: 'POST', ...json(body) }), `POST ${path(r)}`),
+  get: async (r) => handle(await send(r, { headers: { Accept: 'application/json' } }), `GET ${path(r)}`),
+  post: async (r, body) => handle(await send(r, { method: 'POST', ...json(body) }), `POST ${path(r)}`),
+  put: async (r, body) => handle(await send(r, { method: 'PUT', ...json(body) }), `PUT ${path(r)}`),
+  del: async (r) => handle(await send(r, { method: 'DELETE' }), `DELETE ${path(r)}`),
 };
 
 export { route, assumeTrustedRoute };
