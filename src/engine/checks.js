@@ -59,10 +59,21 @@ export function ownerNotInvolved(ctx) {
 export function activeFire(ctx) {
   const open = ctx.incidents.filter((i) => !i.resolved && i.occurredAt <= ctx.now);
   if (!open.length) return null;
+  const list = open.map((i) => `${i.key} "${i.summary}"`).join(', ');
+  // After release the advice changes: there is nothing left to hold, so say what the open incident means now.
+  const shipped = ctx.issue.statusCategory === 'done';
+  const caused = new Set((ctx.issue.links ?? []).filter((l) => /^causes$/i.test(l.relation ?? '')).map((l) => l.key));
+  const byThis = open.filter((i) => caused.has(i.key));
+  let detail = `${list} is still open. Shipping into a burning area makes diagnosis harder. Hold until resolved.`;
+  if (shipped) {
+    detail = byThis.length
+      ? `${list} is still open and is linked as caused by this release. Keep the fix on this change, or roll back.`
+      : `${list} is still open in this area. This change has already shipped: check whether it is related, and link it if so.`;
+  }
   return {
     checkId: 'active-fire',
-    title: `Active incident in ${ctx.area.name}`,
-    detail: `${open.map((i) => `${i.key} "${i.summary}"`).join(', ')} is still open. Shipping into a burning area makes diagnosis harder. Hold until resolved.`,
+    title: shipped ? `Open incident in ${ctx.area.name} after release` : `Active incident in ${ctx.area.name}`,
+    detail,
     evidence: open.map((i) => ref('incident', i)),
     fix: null,
   };

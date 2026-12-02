@@ -31,7 +31,9 @@ rules rather than an opaque score. Every finding links to its evidence.
 
 The **blast map** draws the search itself: concentric rings around the change (area → incidents and pages →
 people and related changes), each coloured by what the checks found. You see how deep the search went, not just
-its conclusion.
+its conclusion. The map is the way in: select a node (mouse or keyboard) to see its findings and jump
+to them, hover a finding to light up its evidence, and filter by Must fix / Review / Accepted. After release, the panel
+switches from "can this ship?" to "what did shipping it do?" and names the incident the change caused.
 
 **Accountability.** Fix buttons act directly: add the owner, turn postmortem lessons into a checklist subtask, create a
 runbook review task. Risks that are acceptable get acknowledged with a reason, and **Mark as released** records the
@@ -78,8 +80,8 @@ runbooks and postmortems. Every demo item is labelled `precedent-demo` and marke
   owner of `checkout-api`.
 - Full loop verified on the demo site: Blocked → fix → fix → acknowledge → Ready → released, and the follow-up
   incident shows the recorded history.
-- 18 tests: verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
-  backlink, release gate.
+- 23 tests: verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
+  backlink, release gate, map ↔ finding links, post-release wording.
 
 ## Data and privacy
 

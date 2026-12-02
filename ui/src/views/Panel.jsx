@@ -1,12 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { events, router, view } from '@forge/bridge';
 import { call } from '../api.js';
 import BlastMap from '../components/BlastMap.jsx';
 import FindingCard from '../components/FindingCard.jsx';
 import SeedRunner from '../components/SeedRunner.jsx';
-import { Verdict, verdictCopy } from '../components/Verdict.jsx';
+import { Verdict, shippedCopy, verdictCopy } from '../components/Verdict.jsx';
 import IncidentHistory from '../components/IncidentHistory.jsx';
 import { fmtDate } from '../format.js';
+import { filterCounts, findingStatus, findingsForNode, matchesFilter, nodesForFinding } from '../mapLinks.js';
 
 const n = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
@@ -16,6 +17,12 @@ export default function Panel({ context }) {
   const [busy, setBusy] = useState(null); // finding id or 'release'
   const [notice, setNotice] = useState(null);
   const [showMap, setShowMap] = useState(true);
+  // Map ↔ findings link: a selected/hovered node highlights its findings; a hovered finding lights its nodes.
+  const [filter, setFilter] = useState('all');
+  const [selected, setSelected] = useState(null);
+  const [hoverNode, setHoverNode] = useState(null);
+  const [hoverFinding, setHoverFinding] = useState(null);
+  const cardRefs = useRef({});
 
   const load = useCallback(async () => {
     try {
@@ -74,8 +81,26 @@ export default function Panel({ context }) {
   }
   if (result.noArea) return <>{result.history?.length > 0 && <div className="pc"><IncidentHistory items={result.history} /></div>}<NoArea onSeeded={load} /></>;
 
-  const open = result.findings.filter((f) => !f.acknowledged);
-  const accepted = result.findings.filter((f) => f.acknowledged);
+  const shown = result.findings.filter((f) => matchesFilter(findingStatus(f), filter));
+  const open = shown.filter((f) => !f.acknowledged);
+  const accepted = shown.filter((f) => f.acknowledged);
+  const focusNode = hoverNode ?? selected;
+  const focusIds = focusNode ? findingsForNode(focusNode, result.findings).map((f) => f.id) : [];
+  // A node with no findings shouldn't grey out the whole list.
+  const linked = focusIds.length ? new Set(focusIds) : null;
+  const hidden = result.findings.length - shown.length;
+  const mark = (f) => (linked ? (linked.has(f.id) ? 'linked' : 'unlinked') : '');
+
+  const selectNode = (id) => {
+    setSelected(id);
+    if (!id) return;
+    // Scroll to the first linked finding; switch the filter back to All if it would be hidden.
+    const first = findingsForNode(id, result.findings)[0];
+    if (!first) return;
+    if (!matchesFilter(findingStatus(first), filter)) setFilter('all');
+    setTimeout(() => cardRefs.current[first.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
+  };
+  const lit = hoverFinding ? nodesForFinding(hoverFinding) : null;
   const done = result.issue.statusCategory === 'done';
   const s = result.searched;
 
@@ -96,9 +121,9 @@ export default function Panel({ context }) {
   return (
     <div className="pc">
       <header className="head">
-        <Verdict verdict={result.verdict} />
+        <Verdict verdict={done ? 'shipped' : result.verdict} />
         <div className="head-text">
-          <div className="head-title">{verdictCopy(result)}</div>
+          <div className="head-title">{done ? shippedCopy(result) : verdictCopy(result)}</div>
           <div className="muted small">
             Searched {n(s.issues, 'issue')}, {n(s.incidents, 'incident')}, {n(s.pages, 'page')} and {n(s.people, 'person', 'people')} around <strong>{result.map.area.name}</strong>
           </div>
@@ -108,21 +133,55 @@ export default function Panel({ context }) {
 
       <IncidentHistory items={result.history} />
 
-      {showMap && <BlastMap result={result} />}
+      {showMap && (
+        <BlastMap
+          result={result}
+          filter={filter}
+          onFilter={(id) => { setFilter(id); setSelected(null); }}
+          counts={filterCounts(result.findings)}
+          selected={selected}
+          onSelect={selectNode}
+          lit={lit}
+          onHoverNode={setHoverNode}
+        />
+      )}
 
       {notice && <div className={`notice ${notice.tone}`}>{notice.text}</div>}
 
       <section className="findings">
         {open.map((f) => (
-          <FindingCard key={f.id} finding={f} busy={busy === f.id} onFix={onFix} onAck={onAck} />
+          <FindingCard
+            key={f.id}
+            ref={(el) => (cardRefs.current[f.id] = el)}
+            finding={f}
+            mark={mark(f)}
+            onHover={setHoverFinding}
+            busy={busy === f.id}
+            onFix={onFix}
+            onAck={onAck}
+          />
         ))}
+        {hidden > 0 && (
+          <p className="muted small">
+            {n(hidden, 'finding')} hidden by the filter. <button className="link small" onClick={() => setFilter('all')}>Show all</button>
+          </p>
+        )}
       </section>
 
       {accepted.length > 0 && (
         <section className="accepted">
           <h3 className="section-title">Accepted risks</h3>
           {accepted.map((f) => (
-            <div key={f.id} className="accepted-row">
+            <div
+              key={f.id}
+              ref={(el) => (cardRefs.current[f.id] = el)}
+              className={`accepted-row ${mark(f)}`}
+              tabIndex={0}
+              onMouseEnter={() => setHoverFinding(f)}
+              onMouseLeave={() => setHoverFinding(null)}
+              onFocus={() => setHoverFinding(f)}
+              onBlur={() => setHoverFinding(null)}
+            >
               <span className="dot accepted-dot" />
               <div>
                 <div>{f.title}</div>
@@ -139,16 +198,14 @@ export default function Panel({ context }) {
         {done ? (
           <span className="muted small">This change is already {result.issue.status}.</span>
         ) : (
-          <button
-            className={`btn ${result.verdict === 'blocked' ? 'btn-disabled' : 'btn-primary'}`}
-            onClick={onRelease}
-            disabled={busy === 'release'}
-            title={result.verdict === 'blocked' ? 'Fix the must-fix items first' : 'Move to done and record it in the ledger'}
-          >
-            {busy === 'release' ? 'Releasing…' : 'Mark as released'}
-          </button>
+          <>
+            <button className="btn btn-primary" onClick={onRelease} disabled={busy === 'release' || result.verdict === 'blocked'}>
+              {busy === 'release' ? 'Releasing…' : 'Mark as released'}
+            </button>
+            {result.verdict === 'blocked' && <span className="small st-text-must">Fix or resolve the must-fix items first.</span>}
+          </>
         )}
-        <span className="muted small">Every fix and accepted risk is recorded with a name and a reason.</span>
+        <span className="muted small foot-note">Every fix and accepted risk is recorded with a name and a reason.</span>
       </footer>
     </div>
   );
