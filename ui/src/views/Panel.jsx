@@ -1,0 +1,165 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { events, router } from '@forge/bridge';
+import { call } from '../api.js';
+import BlastMap from '../components/BlastMap.jsx';
+import FindingCard from '../components/FindingCard.jsx';
+import SeedRunner from '../components/SeedRunner.jsx';
+import { Verdict, verdictCopy } from '../components/Verdict.jsx';
+
+const n = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+export default function Panel({ context }) {
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(null); // finding id or 'release'
+  const [notice, setNotice] = useState(null);
+  const [showMap, setShowMap] = useState(true);
+
+  const load = useCallback(async () => {
+    try {
+      setError(null);
+      setResult(await call('getCheck'));
+    } catch (e) {
+      setError(e.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+    // Re-check when the issue changes in Jira (e.g. a watcher or subtask added elsewhere).
+    const sub = events.on('JIRA_ISSUE_CHANGED', load);
+    return () => sub.then((s) => s.unsubscribe());
+  }, [load]);
+
+  const act = async (id, fn) => {
+    setBusy(id);
+    setNotice(null);
+    try {
+      await fn();
+    } catch (e) {
+      setNotice({ tone: 'error', text: e.message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const onFix = (f) => act(f.id, async () => setResult(await call('fixFinding', { findingId: f.id })));
+  const onAck = (f, reason) => act(f.id, async () => setResult(await call('acknowledgeFinding', { findingId: f.id, reason })));
+  const onRelease = () =>
+    act('release', async () => {
+      const r = await call('markReleased');
+      setResult(r.result);
+      setNotice(r.released ? { tone: 'success', text: `Moved to ${r.status}. Recorded in the risk ledger.` } : { tone: 'error', text: r.reason });
+    });
+
+  if (error) return <div className="pc"><div className="notice error">Precedent couldn't check this change: {error} <button className="link" onClick={load}>Retry</button></div></div>;
+  if (!result) return <Skeleton />;
+  if (result.noArea) return <NoArea onSeeded={load} />;
+
+  const open = result.findings.filter((f) => !f.acknowledged);
+  const accepted = result.findings.filter((f) => f.acknowledged);
+  const done = result.issue.statusCategory === 'done';
+  const s = result.searched;
+
+  // Quiet when fine: one green line, nothing else to read.
+  if (result.verdict === 'ready' && !result.findings.length) {
+    return (
+      <div className="pc">
+        <div className="quiet">
+          <Verdict verdict="ready" compact />
+          <span>Nothing in Jira, JSM or Confluence says this change is risky.</span>
+          <span className="muted small">Checked {s.incidents} incidents, {s.pages} pages in {result.map.area.name}.</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pc">
+      <header className="head">
+        <Verdict verdict={result.verdict} />
+        <div className="head-text">
+          <div className="head-title">{verdictCopy(result)}</div>
+          <div className="muted small">
+            Searched {n(s.issues, 'issue')}, {n(s.incidents, 'incident')}, {n(s.pages, 'page')} and {n(s.people, 'person', 'people')} around <strong>{result.map.area.name}</strong>
+          </div>
+        </div>
+        <button className="link small" onClick={() => setShowMap((v) => !v)}>{showMap ? 'Hide map' : 'Show map'}</button>
+      </header>
+
+      {showMap && <BlastMap result={result} />}
+
+      {notice && <div className={`notice ${notice.tone}`}>{notice.text}</div>}
+
+      <section className="findings">
+        {open.map((f) => (
+          <FindingCard key={f.id} finding={f} busy={busy === f.id} onFix={onFix} onAck={onAck} />
+        ))}
+      </section>
+
+      {accepted.length > 0 && (
+        <section className="accepted">
+          <h3 className="section-title">Accepted risks</h3>
+          {accepted.map((f) => (
+            <div key={f.id} className="accepted-row">
+              <span className="dot accepted-dot" />
+              <div>
+                <div>{f.title}</div>
+                <div className="muted small">
+                  Accepted by <strong>{f.acknowledged.byName}</strong> on {new Date(f.acknowledged.at).toLocaleDateString()}: “{f.acknowledged.reason}”
+                </div>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <footer className="foot">
+        {done ? (
+          <span className="muted small">This change is already {result.issue.status}.</span>
+        ) : (
+          <button
+            className={`btn ${result.verdict === 'blocked' ? 'btn-disabled' : 'btn-primary'}`}
+            onClick={onRelease}
+            disabled={busy === 'release'}
+            title={result.verdict === 'blocked' ? 'Fix the must-fix items first' : 'Move to done and record it in the ledger'}
+          >
+            {busy === 'release' ? 'Releasing…' : 'Mark as released'}
+          </button>
+        )}
+        <span className="muted small">Every fix and accepted risk is recorded with a name and a reason.</span>
+      </footer>
+    </div>
+  );
+}
+
+function Skeleton() {
+  return (
+    <div className="pc" aria-busy="true">
+      <div className="head">
+        <div className="sk sk-chip" />
+        <div className="head-text"><div className="sk sk-line" /><div className="sk sk-line short" /></div>
+      </div>
+      <div className="muted small scanning">Searching Jira, JSM and Confluence for precedent…</div>
+    </div>
+  );
+}
+
+function NoArea({ onSeeded }) {
+  return (
+    <div className="pc">
+      <div className="empty">
+        <div className="empty-title">This change isn't mapped to an area yet</div>
+        <p className="muted">
+          Precedent finds history by area: add a <strong>component</strong> to this issue, or a label like <code>area:checkout-api</code>. Admins can map whole projects in
+          Precedent settings.
+        </p>
+        <details>
+          <summary>New here? Load the demo scenario</summary>
+          <p className="muted small">Creates a fictional Payments team: two projects, incidents, runbooks and postmortems, all labelled as demo data.</p>
+          <SeedRunner onDone={(s) => s.heroKey && router.navigate(`/browse/${s.heroKey}`)} />
+        </details>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,80 @@
+import React, { useState } from 'react';
+import { router } from '@forge/bridge';
+
+const LEVEL = { must: 'Must fix', should: 'Review' };
+
+function Evidence({ e }) {
+  const open = () => {
+    if (e.type === 'incident' || e.type === 'issue') router.open(`/browse/${e.key}`);
+    else if (e.url) router.open(e.url);
+  };
+  const clickable = e.type === 'incident' || e.type === 'issue' || e.url;
+  return clickable ? (
+    <button className="chip chip-link" onClick={open} title={e.label}>
+      {e.type === 'page' ? '📄 ' : ''}{e.type === 'page' ? e.label : e.key}
+    </button>
+  ) : (
+    <span className="chip">{e.label}</span>
+  );
+}
+
+export default function FindingCard({ finding: f, busy, onFix, onAck }) {
+  const [acking, setAcking] = useState(false);
+  const [reason, setReason] = useState('');
+
+  return (
+    <article className={`finding finding-${f.level}`}>
+      <div className="finding-top">
+        <span className={`level level-${f.level}`}>{LEVEL[f.level]}</span>
+        <h4 className="finding-title">{f.title}</h4>
+      </div>
+      <p className="finding-detail">{f.detail}</p>
+      {f.quotes && (
+        <ul className="quotes">
+          {f.quotes.map((q) => (
+            <li key={q}>“{q}”</li>
+          ))}
+        </ul>
+      )}
+      {f.escalatedBy && <p className="muted small">Raised to must-fix because this area has recent incident history.</p>}
+      {f.evidence?.length > 0 && (
+        <div className="evidence">
+          {f.evidence.map((e) => (
+            <Evidence key={`${e.type}-${e.key}`} e={e} />
+          ))}
+        </div>
+      )}
+
+      {acking ? (
+        <form
+          className="ack-form"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            onAck(f, reason);
+          }}
+        >
+          <label className="small" htmlFor={`r-${f.id}`}>Why is this risk acceptable? Your name and reason go into the risk ledger.</label>
+          <textarea id={`r-${f.id}`} value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} autoFocus placeholder="e.g. Idempotency key is already enforced by PAY-120" />
+          <div className="actions">
+            <button className="btn btn-primary" type="submit" disabled={busy || reason.trim().length < 5}>{busy ? 'Saving…' : 'Accept risk'}</button>
+            <button className="btn btn-subtle" type="button" onClick={() => setAcking(false)}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <div className="actions">
+          {f.fix && (
+            <button className="btn btn-primary" onClick={() => onFix(f)} disabled={busy}>
+              {busy ? 'Working…' : f.fix.label}
+            </button>
+          )}
+          {f.canAcknowledge && (
+            <button className="btn btn-subtle" onClick={() => setAcking(true)} disabled={busy}>
+              Acknowledge…
+            </button>
+          )}
+          {!f.fix && !f.canAcknowledge && <span className="muted small">Resolve the linked item to clear this.</span>}
+        </div>
+      )}
+    </article>
+  );
+}

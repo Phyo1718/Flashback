@@ -1,0 +1,332 @@
+import { jira, confluence, route } from '../data/http.js';
+import { textToAdf } from '../data/adf.js';
+import { areaLabel } from '../data/gather.js';
+import { getSeed, setSeed, setConfig } from '../store.js';
+import { SPACE, PROJECTS, COMPONENTS, SYNTH_NOTE, CAUSING_CHANGES, INCIDENTS, HISTORY, DEMO_CHANGES, runbooks, postmortemBody } from './scenario.js';
+
+// "Load demo scenario" — runs as a sequence of small steps invoked one by one from the UI, so each stays
+// well inside the 25 s resolver limit and the user sees progress. State lives in KVS under `seed`.
+// Everything runs asUser: only a Jira/Confluence admin can seed, and only into their own site.
+
+export const STEPS = [
+  { id: 'project-changes', label: 'Creating Payments project' },
+  { id: 'project-incidents', label: 'Creating Incidents project' },
+  { id: 'components', label: 'Adding components' },
+  { id: 'changes', label: 'Creating change history' },
+  { id: 'incidents', label: 'Recording past incidents' },
+  { id: 'incident-links', label: 'Linking incidents to the changes that caused them' },
+  { id: 'confluence', label: 'Writing runbooks and postmortems' },
+  { id: 'finish', label: 'Wrapping up' },
+];
+
+const SYNTH = 'precedent.synthetic';
+const daysAgoIso = (d, h = 0) => new Date(Date.now() - d * 864e5 + h * 36e5).toISOString();
+const DEMO_LABEL = 'precedent-demo';
+
+async function exists(r) {
+  try {
+    await jira.get(r);
+    return true;
+  } catch (e) {
+    if (e.status === 404) return false;
+    throw e;
+  }
+}
+
+async function pickProjectKey(base) {
+  for (const k of [base, `${base}D`, `${base}X`, `${base}Z`]) if (!(await exists(route`/rest/api/3/project/${k}`))) return k;
+  throw new Error(`Project keys ${base}… are all taken`);
+}
+
+// Idempotent: a step that timed out may already have created the project, so reuse it by exact name.
+async function findProjectByName(name) {
+  const res = await jira.get(route`/rest/api/3/project/search?query=${name}&maxResults=50`);
+  return (res.values ?? []).find((p) => p.name === name) ?? null;
+}
+
+async function ensureProject(def, leadAccountId, jsm) {
+  const found = await findProjectByName(def.name);
+  if (found) return { key: found.key, jsm: found.projectTypeKey === 'service_desk' };
+  const key = await pickProjectKey(def.key);
+  await createProject(key, def.name, leadAccountId, jsm);
+  return { key, jsm };
+}
+
+async function createProject(key, name, leadAccountId, jsm) {
+  const body = jsm
+    ? { key, name, projectTypeKey: 'service_desk', projectTemplateKey: 'com.atlassian.servicedesk:simplified-it-service-management', leadAccountId, assigneeType: 'UNASSIGNED' }
+    : { key, name, projectTypeKey: 'software', projectTemplateKey: 'com.pyxis.greenhopper.jira:gh-simplified-kanban-classic', leadAccountId, assigneeType: 'UNASSIGNED' };
+  await jira.post(route`/rest/api/3/project`, body);
+}
+
+async function issueTypes(projectKey) {
+  const res = await jira.get(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes`);
+  return res.issueTypes ?? res.values ?? [];
+}
+
+async function transitionTo(issueKey, matcher) {
+  const { transitions } = await jira.get(route`/rest/api/3/issue/${issueKey}/transitions`);
+  const t = transitions.find(matcher);
+  if (t) await jira.post(route`/rest/api/3/issue/${issueKey}/transitions`, { transition: { id: t.id } });
+  return !!t;
+}
+const toDone = (t) => t.to?.statusCategory?.key === 'done';
+const toInProgress = (t) => t.to?.statusCategory?.key === 'indeterminate';
+
+const mapIncidents = ({ key, jsm }) => ({ incidentsKey: key, jsm });
+
+const setProp = (key, value) => jira.put(route`/rest/api/3/issue/${key}/properties/${SYNTH}`, value);
+
+// Time budget: a step that runs long saves its progress and yields; the UI calls again and it resumes.
+// Each unit of work runs at most once (cursor in KVS), so a resumed step never duplicates issues or pages.
+const BUDGET_MS = 15000;
+let deadline = Infinity;
+class Yield extends Error {}
+const checkTime = () => {
+  if (Date.now() > deadline) throw new Yield('time budget used, resuming');
+};
+async function eachOnce(state, name, items, fn) {
+  state.cursor ??= {};
+  for (let i = state.cursor[name] ?? 0; i < items.length; i++) {
+    checkTime();
+    await fn(items[i], i);
+    state.cursor[name] = i + 1;
+  }
+}
+// Leftovers from an earlier run that the platform killed before progress was saved. Only issues carrying the
+// demo label inside the demo project are touched, never anything else.
+async function clearDemoIssues(state, name, projectKey) {
+  await once(state, `${name}-find`, async () => {
+    const jql = `project = "${projectKey}" AND labels = "${DEMO_LABEL}"`;
+    const res = await jira.get(route`/rest/api/3/search/jql?jql=${jql}&fields=key&maxResults=100`);
+    state[`${name}Stale`] = (res.issues ?? []).map((i) => i.key);
+  });
+  await eachOnce(state, `${name}-delete`, state[`${name}Stale`] ?? [], (key) => retireIssue(key));
+}
+
+// Delete if allowed; new projects often don't grant "Delete issues" even to the creator. Otherwise make the
+// issue inert: no components and no incident/area/demo labels, so no check can pick it up as evidence.
+async function retireIssue(key) {
+  try {
+    await jira.del(route`/rest/api/3/issue/${key}?deleteSubtasks=true`);
+  } catch (e) {
+    if (e.status !== 403) throw e;
+    const { fields } = await jira.get(route`/rest/api/3/issue/${key}?fields=summary`);
+    const summary = fields.summary.startsWith('[stale demo]') ? fields.summary : `[stale demo] ${fields.summary}`.slice(0, 255);
+    await jira.put(route`/rest/api/3/issue/${key}`, { fields: { summary, components: [], labels: ['precedent-stale'] } });
+  }
+}
+
+async function once(state, name, fn) {
+  state.cursor ??= {};
+  if (state.cursor[name]) return;
+  checkTime();
+  await fn();
+  state.cursor[name] = 1;
+}
+
+const steps = {
+  // Project creation is split into separate steps: JSM project creation alone can take most of the 25 s limit.
+  async 'project-changes'(state) {
+    const me = await jira.get(route`/rest/api/3/myself`);
+    // The demo owner is always the person seeding. We never pick other real users: findings would @mention them.
+    state.me = { accountId: me.accountId, displayName: me.displayName };
+    state.changesKey = (await ensureProject(PROJECTS.changes, me.accountId, false)).key;
+    state.keys = {};
+  },
+
+  async 'project-incidents'(state) {
+    try {
+      Object.assign(state, mapIncidents(await ensureProject(PROJECTS.incidents, state.me.accountId, true)));
+    } catch (e) {
+      console.warn('JSM project creation failed, falling back to a software project', e.message);
+      Object.assign(state, mapIncidents(await ensureProject(PROJECTS.incidents, state.me.accountId, false)));
+    }
+  },
+
+  async components(state) {
+    for (const [project, names] of [[state.changesKey, COMPONENTS], [state.incidentsKey, COMPONENTS.filter((n) => n !== 'storefront-ui')]]) {
+      const have = new Set((await jira.get(route`/rest/api/3/project/${project}/components`)).map((c) => c.name));
+      for (const name of names.filter((n) => !have.has(n))) {
+        await jira.post(route`/rest/api/3/component`, { name, project, leadAccountId: state.me.accountId, assigneeType: 'UNASSIGNED' });
+      }
+    }
+  },
+
+  async changes(state) {
+    const blocker = { id: 'blocker', area: 'refunds', summary: 'Refund ETA endpoint in payments-core', description: 'Expose expected settlement date per refund.' };
+    const items = [
+      ...CAUSING_CHANGES.map((c) => ({ ...c, done: true })),
+      ...HISTORY.map(([area, summary], i) => ({ id: `h${i}`, area, summary, description: 'Rollback: revert the release.', done: true })),
+      blocker,
+      ...DEMO_CHANGES,
+    ];
+
+    await clearDemoIssues(state, 'changes', state.changesKey);
+    await once(state, 'bulk', async () => {
+      const types = await issueTypes(state.changesKey);
+      const type = types.find((t) => !t.subtask && /task/i.test(t.name)) ?? types.find((t) => !t.subtask && /story/i.test(t.name)) ?? types.find((t) => !t.subtask);
+      const res = await jira.post(route`/rest/api/3/issue/bulk`, {
+        issueUpdates: items.map((it) => ({
+          fields: {
+            project: { key: state.changesKey },
+            issuetype: { id: type.id },
+            summary: it.summary,
+            components: [{ name: it.area }],
+            labels: [DEMO_LABEL],
+            description: textToAdf(`${it.description}\n\n${SYNTH_NOTE}`),
+          },
+        })),
+      });
+      if (res.errors?.length) throw new Error(`Bulk create errors: ${JSON.stringify(res.errors).slice(0, 300)}`);
+      res.issues.forEach((iss, i) => (state.keys[items[i].id] = iss.key));
+    });
+
+    await eachOnce(state, 'props', CAUSING_CHANGES, (c) => setProp(state.keys[c.id], { releasedAt: daysAgoIso(c.releasedDaysAgo), note: 'synthetic demo date' }));
+    await eachOnce(state, 'done', items.filter((x) => x.done), (it) => transitionTo(state.keys[it.id], toDone));
+    await eachOnce(state, 'in-progress', [blocker, ...DEMO_CHANGES], (it) => transitionTo(state.keys[it.id], toInProgress));
+
+    // The hero change must not already involve the owner (= the seeding user, who auto-watches what they create).
+    await once(state, 'unwatch', () => jira.del(route`/rest/api/3/issue/${state.keys.hero}/watchers?accountId=${state.me.accountId}`).catch(() => {}));
+
+    // "Show refund ETA" is blocked by the unfinished endpoint. Verify direction by reading it back.
+    await once(state, 'block-link', async () => {
+      await jira.post(route`/rest/api/3/issueLink`, { type: { name: 'Blocks' }, inwardIssue: { key: state.keys['blocked-dep'] }, outwardIssue: { key: state.keys.blocker } });
+      const check = await jira.get(route`/rest/api/3/issue/${state.keys['blocked-dep']}?fields=issuelinks`);
+      const link = check.fields.issuelinks.find((l) => (l.inwardIssue ?? l.outwardIssue)?.key === state.keys.blocker);
+      const relation = link?.inwardIssue ? link.type.inward : link?.type.outward;
+      if (link && !/blocked by/i.test(relation ?? '')) {
+        await jira.del(route`/rest/api/3/issueLink/${link.id}`);
+        await jira.post(route`/rest/api/3/issueLink`, { type: { name: 'Blocks' }, inwardIssue: { key: state.keys.blocker }, outwardIssue: { key: state.keys['blocked-dep'] } });
+      }
+    });
+  },
+
+  async incidents(state) {
+    state.incidentKeys ??= {};
+    await clearDemoIssues(state, 'incidents', state.incidentsKey);
+    await once(state, 'type', async () => {
+      const types = await issueTypes(state.incidentsKey);
+      state.incidentTypeId = (types.find((t) => /incident/i.test(t.name)) ?? types.find((t) => !t.subtask && /bug/i.test(t.name)) ?? types.find((t) => !t.subtask)).id;
+    });
+    await eachOnce(state, 'create', INCIDENTS, async (inc) => {
+      const fields = {
+        project: { key: state.incidentsKey },
+        issuetype: { id: state.incidentTypeId },
+        summary: inc.summary,
+        components: [{ name: inc.area }],
+        labels: ['incident', inc.priority === 'Highest' ? 'sev1' : 'sev2', DEMO_LABEL],
+        priority: { name: inc.priority },
+        description: textToAdf(`${inc.summary}. Duration ${inc.hours}h.\n\n${SYNTH_NOTE}`),
+      };
+      let created;
+      try {
+        created = await jira.post(route`/rest/api/3/issue`, { fields });
+      } catch (e) {
+        delete fields.priority; // some JSM screens don't expose priority; severity labels still apply
+        created = await jira.post(route`/rest/api/3/issue`, { fields });
+      }
+      state.incidentKeys[inc.id] = created.key;
+      await setProp(created.key, {
+        occurredAt: daysAgoIso(inc.daysAgo),
+        resolvedAt: daysAgoIso(inc.daysAgo, inc.hours),
+        causedBy: inc.causedBy ? [state.keys[inc.causedBy]] : [],
+        note: 'synthetic demo dates',
+      });
+    });
+  },
+
+  async 'incident-links'(state) {
+    await once(state, 'link-type', async () => {
+      const { issueLinkTypes } = await jira.get(route`/rest/api/3/issueLinkType`);
+      state.causeLinkType = issueLinkTypes.find((t) => /caus/i.test(`${t.name} ${t.inward} ${t.outward}`))?.name ?? 'Relates';
+    });
+    await eachOnce(state, 'links', INCIDENTS, async (inc) => {
+      const key = state.incidentKeys[inc.id];
+      if (inc.causedBy) {
+        await jira.post(route`/rest/api/3/issueLink`, {
+          type: { name: state.causeLinkType },
+          inwardIssue: { key },
+          outwardIssue: { key: state.keys[inc.causedBy] },
+        }).catch((e) => console.warn('link failed', e.message));
+      }
+      await transitionTo(key, toDone).catch((e) => console.warn('resolve failed', key, e.message));
+    });
+  },
+
+  async confluence(state) {
+    await once(state, 'space', async () => {
+      // No existence pre-check: GET /wiki/rest/api/space/{key} is removed (410) and v2 would need a new scope.
+      // Try the base key; if it's taken (e.g. re-seed), retry with a fresh suffixed key.
+      const create = (key) => confluence.post(route`/wiki/rest/api/space`, { key, name: SPACE.name, description: { plain: { value: SYNTH_NOTE, representation: 'plain' } } });
+      let spaceKey = SPACE.key;
+      try {
+        await create(spaceKey);
+      } catch (e) {
+        if (e.status !== 400 && e.status !== 409) throw e;
+        spaceKey = `${SPACE.key}${Math.floor(Math.random() * 900 + 100)}`;
+        await create(spaceKey);
+      }
+      state.spaceKey = spaceKey;
+    });
+    // v1 content create is removed (410); v2 page create needs the numeric space id.
+    await once(state, 'space-id', async () => {
+      const res = await confluence.get(route`/wiki/api/v2/spaces?keys=${state.spaceKey}`);
+      state.spaceId = res.results?.[0]?.id;
+      if (!state.spaceId) throw new Error(`Space ${state.spaceKey} not found`);
+    });
+
+    const pages = [
+      ...runbooks().map((r) => ({ title: r.title, body: r.body, labels: ['runbook', areaLabel(r.area), DEMO_LABEL] })),
+      ...INCIDENTS.filter((i) => i.lessons).map((i) => {
+        const key = state.incidentKeys[i.id];
+        return { title: `Postmortem ${key}: ${i.summary}`, body: postmortemBody(i, key), labels: ['postmortem', areaLabel(i.area), `incident-${key.toLowerCase()}`, DEMO_LABEL] };
+      }),
+    ];
+    await eachOnce(state, 'pages', pages, async (p) => {
+      const created = await confluence.post(route`/wiki/api/v2/pages`, {
+        spaceId: state.spaceId,
+        status: 'current',
+        title: p.title,
+        body: { representation: 'storage', value: p.body },
+      });
+      await confluence.post(route`/wiki/rest/api/content/${created.id}/label`, p.labels.map((name) => ({ prefix: 'global', name })));
+    });
+  },
+
+  async finish(state) {
+    await setConfig({ incidentJql: 'labels = incident', demo: { changesKey: state.changesKey, incidentsKey: state.incidentsKey, spaceKey: state.spaceKey } });
+    state.heroKey = state.keys.hero;
+    state.contrastKey = state.keys.contrast;
+    state.done = true;
+  },
+};
+
+export async function seedStatus() {
+  const s = await getSeed();
+  return { steps: STEPS, state: s ? { next: s.next, done: !!s.done, heroKey: s.heroKey, contrastKey: s.contrastKey, error: s.error ?? null, changesKey: s.changesKey } : null };
+}
+
+/** Run the next pending step. Call repeatedly until state.done. */
+export async function runNextStep({ restart = false } = {}) {
+  let s = (await getSeed()) ?? { next: 0 };
+  if (restart || s.done) s = { next: 0 };
+  const step = STEPS[s.next];
+  if (!step) return seedStatus();
+  deadline = Date.now() + BUDGET_MS;
+  try {
+    await steps[step.id](s);
+    s.next += 1;
+    s.cursor = {};
+    s.error = null;
+  } catch (e) {
+    if (e instanceof Yield) {
+      await setSeed(s); // partial progress; same step continues on the next call
+      return seedStatus();
+    }
+    console.error(`seed step ${step.id} failed`, e);
+    s.error = `${step.label}: ${e.message}`;
+  }
+  await setSeed(s);
+  return seedStatus();
+}

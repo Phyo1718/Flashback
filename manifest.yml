@@ -1,0 +1,52 @@
+modules:
+  jira:issuePanel:
+    - key: precedent-panel
+      resource: ui
+      resolver:
+        function: resolver
+      viewportSize: large
+      title: Precedent
+      icon: resource:icons;precedent.svg
+  jira:adminPage:
+    - key: precedent-admin
+      resource: ui
+      resolver:
+        function: resolver
+      title: Precedent
+  jira:workflowValidator:
+    - key: precedent-release-validator
+      name: Precedent release check
+      description: Blocks this transition while Precedent has open must-fix findings on the issue.
+      function: validator
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: validator
+      handler: index.validateRelease
+resources:
+  - key: ui
+    path: ui/dist
+  - key: icons
+    path: icons
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - manage:jira-project
+    - manage:jira-configuration
+    - storage:app
+    - read:confluence-content.all
+    - search:confluence
+    - write:confluence-content
+    - write:confluence-space
+    - read:confluence-space.summary
+    - read:space:confluence
+    - read:page:confluence
+    - write:page:confluence
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/3332a566-95bc-4ae4-8905-06125e71f431

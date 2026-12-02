@@ -1,0 +1,16 @@
+{
+  "name": "precedent",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test 'test/*.test.js'",
+    "build": "npm --prefix ui run build",
+    "deploy": "npm run build && forge deploy -e development"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.0",
+    "@forge/kvs": "^1.0.0",
+    "@forge/resolver": "^2.0.2"
+  }
+}
