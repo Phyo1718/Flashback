@@ -46,7 +46,11 @@ and fails open if Precedent itself errors.
 ledger (who fixed or accepted what, and why), and **Hindsight replay**. Hindsight re-runs the checks on the changes that
 caused past incidents, using only the data that existed before each release, and shows which incidents would have been
 flagged, with the quoted lessons, or an honest reason for a miss. Only checks based on what the team already knew
-count, not generic hygiene.
+count, not generic hygiene. Above it, a **scorecard** covers the last 25 shipped changes: a confusion matrix (flagged at
+ship × caused an incident) with drill-down, recall, precision, which checks earned their keep and which only added
+noise, and what happened after each accepted risk (incidents in the same area within 30 days of release, marked as
+cause only when linked). The incident panel shows the same join from the other side. Rovo and MCP get the same numbers
+via `evaluate-project`.
 
 **Rovo agent and MCP tools.** The same four actions power a Rovo agent ("Precedent" in Rovo chat) and an MCP server
 for external AI clients such as Claude Code: `check-change`, `explain-finding`, `replay-incident` and
@@ -98,9 +102,11 @@ ledger entries are cleared, and the Confluence space is reused. Tip for a clean 
 - **Same verdict in three places** for the hero change: issue panel, Rovo chat, and Claude Code via MCP.
 - **Hindsight: 4 of 5** incident-causing changes would have been flagged. The miss is the first incident in
   `checkout-api`: there was nothing earlier to learn from.
+- **Scorecard on demo data:** recall 4/5 (80%), precision 4/10 (40%) over 17 shipped changes; two seeded acceptances
+  show their outcome (one followed by the incident it caused a day later, one by an unrelated incident in the same area).
 - Full loop verified on the demo site: Blocked → fix → fix → acknowledge → Ready → released, and the follow-up
   incident shows the recorded history.
-- 30 tests: verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
+- 85 tests (`npm test`): verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
   backlink, release gate, map ↔ finding links, post-release wording, reset scope, Radar ordering and ledger scope, AI tool output.
 
 ## Data and privacy

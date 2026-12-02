@@ -59,7 +59,7 @@ export async function searchJql(jql, fields, properties = [], max = 100) {
   return res.issues ?? [];
 }
 
-async function findIncidents(area, config) {
+export async function findIncidents(area, config) {
   const base = config.incidentJql || 'labels = incident';
   const jql = `(${base}) AND (component = ${jqlQuote(area.name)} OR labels = ${jqlQuote(`area:${area.name}`)}) ORDER BY created DESC`;
   let issues = [];

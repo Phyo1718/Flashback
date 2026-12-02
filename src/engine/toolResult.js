@@ -104,3 +104,40 @@ export function explainOut(r, ref) {
     rules: RULES_NOTE,
   };
 }
+
+const keyList = (rows) => rows.map((r) => r.key);
+
+/** evaluate-project (M13): the Hindsight scorecard in a shape an AI can quote without recomputing anything. */
+export function evaluationOut(projectKey, replay) {
+  const e = replay?.evaluation;
+  if (!e) return { projectKey, error: `No scorecard for ${projectKey} yet.` };
+  const m = e.matrix;
+  return {
+    projectKey,
+    summary: e.text,
+    demoData: !!e.summary.synthetic,
+    scope: `Last ${e.summary.ships} shipped changes (most recent ${e.summary.limit ?? e.summary.ships} looked at).`,
+    definitions: 'Flagged = verdict "Ship with care" or "Blocked" when the change shipped (recorded release verdict, else re-checked as of the release date). Recall counts incidents; precision counts flagged releases.',
+    recall: e.recall,
+    precision: e.precision,
+    confusionMatrix: {
+      flaggedAndCausedIncident: keyList(m.tp),
+      flaggedNoIncident: keyList(m.fp),
+      notFlaggedButCausedIncident: keyList(m.fn),
+      notFlaggedNoIncident: m.tn.length,
+    },
+    perCheck: e.checks.map((c) => ({ check: c.name, fired: c.fired, onChangesThatCausedIncidents: c.hits.length, precisionPct: c.precisionPct, onlyNoise: c.onlyNoise })),
+    missed: e.missed.map((s) => ({ change: s.key, incidents: s.incidents.map((i) => i.key) })),
+    acceptedRiskOutcomes: (e.outcomes ?? []).map((o) => ({
+      change: o.changeKey,
+      acceptedBy: o.ack.byName,
+      risk: o.ack.title,
+      reason: o.ack.reason,
+      followedBy: o.followedBy.length
+        ? o.followedBy.map((i) => `${i.key} ${i.daysAfter} day${i.daysAfter === 1 ? '' : 's'} after release${i.causedByThisChange ? ' (caused by this change)' : ' (same area, not linked as cause)'}`)
+        : [`No incident in ${o.area ?? 'the area'} within ${e.outcomeDays ?? 30} days`],
+    })),
+    computedAt: replay.at,
+    rules: 'These numbers come from fixed rules over Jira and Confluence data. Quote them; do not recompute or round differently. Say "on demo data" when demoData is true.',
+  };
+}

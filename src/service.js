@@ -1,6 +1,9 @@
-import { gatherContext } from './data/gather.js';
+import { gatherContext, searchJql, jqlQuote, SYNTH } from './data/gather.js';
 import { checkChange } from './engine/checkChange.js';
-import { getVerifiedAcks, addAck, appendLedger, getLedger, clearReplayCache } from './store.js';
+import { getVerifiedAcks, addAck, appendLedger, getLedger, clearReplayCache, verifiedLedger } from './store.js';
+import { LEDGER_PROP } from './engine/ledger.js';
+import { lastRelease } from './engine/trend.js';
+import { acceptedBefore, releaseDateOf } from './engine/eval.js';
 import { withIntegrity } from './engine/integrity.js';
 import { applyFix, releaseIssue } from './fixes.js';
 import { jira, route } from './data/http.js';
@@ -38,6 +41,32 @@ async function incidentHistory(issue) {
   return out.filter(Boolean);
 }
 
+/**
+ * On an incident (M13): risks accepted on changes in the same area that shipped in the 30 days before it. Correlation,
+ * not cause: the panel says which one caused it when the incident is linked. Only issues with a ledger are searched.
+ */
+async function riskBeforeIncident(ctx) {
+  const self = ctx.incidents.find((i) => i.key === ctx.issue.key);
+  if (!ctx.area || !self?.occurredAt) return [];
+  const name = ctx.area.name;
+  const jql = `(component = ${jqlQuote(name)} OR labels = ${jqlQuote(`area:${name}`)}) AND statusCategory = Done AND precedentLedgerTs > 0 ORDER BY updated DESC`;
+  const issues = await searchJql(jql, ['summary', 'resolutiondate', 'labels', 'issuetype'], [SYNTH, LEDGER_PROP], 50);
+  const changes = issues
+    .filter((i) => !isIncident({ labels: i.fields?.labels, issueType: i.fields?.issuetype?.name }))
+    .map((i) => {
+      const entries = verifiedLedger(i.key, i.properties?.[LEDGER_PROP]).entries;
+      return {
+        key: i.key,
+        summary: i.fields?.summary ?? null,
+        area: name,
+        releasedAt: releaseDateOf({ recordedAt: lastRelease(entries)?.at, synthReleasedAt: i.properties?.[SYNTH]?.releasedAt, resolutiondate: i.fields?.resolutiondate }),
+        ackEntries: entries.filter((e) => e.kind === 'ack'),
+        areaIncidents: [self],
+      };
+    });
+  return acceptedBefore(self, changes);
+}
+
 export async function runCheck(issueKey) {
   const ctx = await gatherContext(issueKey);
   const history = await incidentHistory(ctx.issue).catch((e) => (console.warn('incident history failed', e.message), []));
@@ -46,6 +75,7 @@ export async function runCheck(issueKey) {
       issueKey,
       incident: true,
       history,
+      riskBefore: await riskBeforeIncident(ctx).catch((e) => (console.warn('accepted risk lookup failed', e.message), [])),
       lessons: incidentLessons(ctx), // M12: write the lessons once it's resolved
       issue: { key: ctx.issue.key, summary: ctx.issue.summary, status: ctx.issue.status },
       verdict: 'ready',
@@ -119,6 +149,7 @@ export async function markReleased(issueKey, accountId) {
     title: `Released with verdict "${r.verdict}"`,
     detail: r.acceptedRisks.length ? `${r.acceptedRisks.length} accepted risk(s): ${r.acceptedRisks.map((a) => a.title).join('; ')}` : 'No open risks',
     verdict: r.verdict,
+    checks: [...new Set(r.findings.map((f) => f.checkId))], // M13 scorecard: which checks fired at ship time (signed with the entry)
     by: user.accountId,
     byName: user.displayName,
     status,

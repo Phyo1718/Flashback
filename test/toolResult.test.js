@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkOut, explainOut, findFinding, headline } from '../src/engine/toolResult.js';
+import { checkOut, explainOut, findFinding, headline, evaluationOut } from '../src/engine/toolResult.js';
 
 const r = {
   issueKey: 'PAY-62',
@@ -38,4 +38,23 @@ test('tool output: explaining a must-fix says it cannot be accepted', () => {
   const out = explainOut(r, '1');
   assert.match(out.howToClear, /cannot be accepted/);
   assert.equal(explainOut(r, 'zzz').available.length, 3);
+});
+
+test('evaluationOut: quotes the scorecard, labels demo data, says cause only when linked', async () => {
+  const { evaluate, acceptedOutcomes } = await import('../src/engine/eval.js');
+  const ships = [
+    { key: 'PAY-1', verdict: 'care', source: 'reconstructed', checks: ['area-broke-before'], releasedAt: '2026-10-01T00:00:00Z', area: 'refunds',
+      ackEntries: [{ kind: 'ack', findingId: 'area-broke-before', title: 'Area broke before', byName: 'Maya', reason: 'small', at: '2026-09-30T00:00:00Z' }],
+      areaIncidents: [{ key: 'OPS-14', occurredAt: '2026-10-05T00:00:00Z', causedBy: ['PAY-1'] }] },
+    { key: 'PAY-2', verdict: 'ready', source: 'reconstructed', checks: [] },
+  ];
+  const evaluation = { ...evaluate(ships, [{ incidentKey: 'OPS-14', changeKey: 'PAY-1' }], { synthetic: true, limit: 25 }), outcomes: acceptedOutcomes(ships), outcomeDays: 30 };
+  const out = evaluationOut('PAY', { at: 'now', evaluation });
+  assert.equal(out.demoData, true);
+  assert.deepEqual(out.recall, { caught: 1, total: 1, pct: 100 });
+  assert.deepEqual(out.confusionMatrix.flaggedAndCausedIncident, ['PAY-1']);
+  assert.equal(out.confusionMatrix.notFlaggedNoIncident, 1);
+  assert.deepEqual(out.acceptedRiskOutcomes[0].followedBy, ['OPS-14 4 days after release (caused by this change)']);
+  assert.match(out.summary, /demo data/);
+  assert.match(evaluationOut('PAY', {}).error, /No scorecard/);
 });

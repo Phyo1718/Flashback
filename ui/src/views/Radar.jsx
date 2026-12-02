@@ -3,6 +3,7 @@ import { router } from '@forge/bridge';
 import { call } from '../api.js';
 import { Verdict } from '../components/Verdict.jsx';
 import { RiskTrend } from '../components/RiskTrend.jsx';
+import { Scorecard } from '../components/Scorecard.jsx';
 
 // Release Radar (project page): open changes by risk, the project's ledger, and Hindsight replay.
 const TABS = [
@@ -85,12 +86,30 @@ function Changes({ state }) {
 const KIND = { ack: 'Accepted risk', fix: 'Fixed', release: 'Released', lessons: 'Lessons', integrity: 'Tampered' };
 const INTEGRITY = { tampered: 'Changed outside Precedent', unsigned: 'Unsigned' };
 
+const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
+
+/** M13: what happened after an accepted risk shipped (incidents in the same area within 30 days of release). */
+function Outcome({ o }) {
+  if (!o.followedBy.length) return <span className="small muted">Shipped {fmtDate(o.releasedAt)}: no incident in this area within 30 days.</span>;
+  return (
+    <span className="small">
+      <span className="chip chip-bit">Then</span>{' '}
+      {o.followedBy.map((i, n) => (
+        <React.Fragment key={i.key}>
+          {n > 0 && '; '}
+          <IssueLink k={i.key} /> {days(i.daysAfter)} after release{i.causedByThisChange ? ', caused by this change' : ' (same area, not linked as cause)'}
+        </React.Fragment>
+      ))}
+    </span>
+  );
+}
+
 function Ledger({ state }) {
   if (!state.data) return <Status state={state} what="the ledger" />;
   if (!state.data.length) return <p className="muted">Nothing recorded yet. Fixes, accepted risks and releases from the issue panel appear here.</p>;
   return (
     <>
-      <p className="muted small">Every fix, accepted risk, release and approved lesson recorded by Precedent in this project, newest first. Precedent only appends, and signs every entry: anything edited outside Precedent is flagged.</p>
+      <p className="muted small">Every fix, accepted risk, release and approved lesson recorded by Precedent in this project, newest first. Precedent only appends, and signs every entry: anything edited outside Precedent is flagged. Accepted risks show any incident in the same area within 30 days of release.</p>
       <ul className="radar-list">
         {state.data.map((e, i) => (
           <li key={`${e.issueKey}-${e.at}-${i}`} className={`radar-row ${e.integrity === 'tampered' ? 'row-tampered' : ''}`}>
@@ -100,6 +119,7 @@ function Ledger({ state }) {
                 <IssueLink k={e.issueKey} /> {e.kind === 'release' ? `released while ${e.verdict === 'blocked' ? 'blocked' : e.verdict === 'care' ? 'flagged' : 'clear'}` : e.title}
               </span>
               {e.reason && <span className="small">“{e.reason}”</span>}
+              {e.outcome && <Outcome o={e.outcome} />}
               <span className="muted small">
                 {e.byName ?? 'Unknown'}
                 {e.via ? ` via ${e.via}` : ''} · {fmtDate(e.at)}
@@ -119,8 +139,13 @@ function Ledger({ state }) {
 
 function Hindsight({ state, onRerun }) {
   if (!state.data) return <Status state={state} what="the replay" />;
-  const { caught, total, replays, skipped, at, trend } = state.data;
-  const trendEl = trend?.weeks?.length ? <RiskTrend trend={trend} /> : null;
+  const { caught, total, replays, skipped, at, trend, evaluation } = state.data;
+  const trendEl = (
+    <>
+      {trend?.weeks?.length ? <RiskTrend trend={trend} /> : null}
+      {evaluation ? <Scorecard evaluation={evaluation} IssueLink={IssueLink} /> : null}
+    </>
+  );
   if (!total)
     return (
       <>

@@ -5,7 +5,7 @@ import BlastMap from '../components/BlastMap.jsx';
 import FindingCard from '../components/FindingCard.jsx';
 import SeedRunner from '../components/SeedRunner.jsx';
 import { Verdict, shippedCopy, verdictCopy } from '../components/Verdict.jsx';
-import IncidentHistory from '../components/IncidentHistory.jsx';
+import IncidentHistory, { RiskBefore } from '../components/IncidentHistory.jsx';
 import LessonsWriter from '../components/LessonsWriter.jsx';
 import { fmtDate } from '../format.js';
 import { askPrompt, filterCounts, findingStatus, findingsForNode, matchesFilter, nodesForFinding } from '../mapLinks.js';
@@ -84,6 +84,7 @@ export default function Panel({ context }) {
       <div className="pc">
         {notice && <div className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</div>}
         {result.lessons && <LessonsWriter key={result.lessons.page?.id ?? 'new'} incidentKey={result.issueKey} lessons={result.lessons} rovoOn={rovoOn} onAsk={onAsk} onSaved={onLessonsSaved} />}
+        <RiskBefore items={result.riskBefore} />
         {result.history?.length ? (
           <IncidentHistory items={result.history} />
         ) : (

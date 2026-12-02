@@ -1,7 +1,7 @@
 import { runCheck, acknowledgeFinding, assertIssueKey, publicResult } from './service.js';
-import { replayOne } from './radar.js';
+import { replayOne, radarReplay } from './radar.js';
 import { jira, route, runAsApp, runAsUser } from './data/http.js';
-import { checkOut, explainOut, findFinding } from './engine/toolResult.js';
+import { checkOut, explainOut, findFinding, evaluationOut } from './engine/toolResult.js';
 import { lessonsMaterial, saveLessons } from './lessons.js';
 
 // Rovo agent actions = MCP tools (the same action modules are listed by rovo:agent and rovo:mcp).
@@ -107,6 +107,25 @@ export const saveLessonsTool = tool('save-lessons', async (payload, context) => 
     };
   } catch (e) {
     if (needsAuth(e)) return { error: `Precedent can't write to Confluence as you from here yet. Open ${key} in Jira and save the lessons from the Precedent panel.` };
+    throw e;
+  }
+});
+
+const PROJECT_KEY_RE = /^[A-Z][A-Z0-9_]{0,19}$/;
+
+/**
+ * How accurate is Precedent on a project: the same cached scorecard as the Hindsight tab. asUser only: the scorecard
+ * spans many issues, so there is no per-issue permission check that could stand in for the caller (no asApp fallback).
+ */
+export const evaluateProjectTool = tool('evaluate-project', async (payload) => {
+  const raw = payload.projectKey || payload.context?.jira?.projectKey || String(payload.context?.jira?.issueKey ?? '').split('-')[0];
+  const key = String(raw ?? '').trim().toUpperCase();
+  if (!PROJECT_KEY_RE.test(key)) return { error: 'Which project? Give a Jira project key, for example PAY.' };
+  runAsUser();
+  try {
+    return evaluationOut(key, await radarReplay(key));
+  } catch (e) {
+    if (needsAuth(e)) return { error: `Precedent can't read ${key} as you from here yet. Open Release Radar → Hindsight in ${key} to see the scorecard.` };
     throw e;
   }
 });

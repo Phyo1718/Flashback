@@ -1,5 +1,5 @@
 import { runCheck } from './service.js';
-import { gatherContext, searchJql, jqlQuote, SYNTH } from './data/gather.js';
+import { gatherContext, searchJql, jqlQuote, SYNTH, findIncidents } from './data/gather.js';
 import { jira, route } from './data/http.js';
 import { getConfig, getReplayCache, setReplayCache, verifiedLedger } from './store.js';
 import { LEDGER_PROP } from './engine/ledger.js';
@@ -8,6 +8,7 @@ import { byRisk, changeRow, ledgerForProject, replayRow } from './engine/radar.j
 import { asOf } from './engine/context.js';
 import { checkChange } from './engine/checkChange.js';
 import { buildTrend, lastRelease } from './engine/trend.js';
+import { evaluate, acceptedOutcomes, releaseDateOf, OUTCOME_DAYS } from './engine/eval.js';
 
 // Release Radar (project page): every open change by risk, the project's ledger, and Hindsight replay.
 // All of it goes through the same runCheck/checkChange as the issue panel.
@@ -28,12 +29,46 @@ export async function radarChanges(projectKey) {
   return { changes: byRisk(rows.filter(Boolean)), limit: MAX_CHANGES };
 }
 
-/** Every ledger in the project via the indexed lastTs (jira:entityProperty). Runs asUser: only browsable issues. */
+/**
+ * Every ledger in the project via the indexed lastTs (jira:entityProperty). Runs asUser: only browsable issues.
+ * Accepted risks on shipped changes carry their outcome (M13): incidents in the same area within 30 days of release.
+ */
 export async function radarLedger(projectKey) {
   const jql = `project = ${jqlQuote(projectKey)} AND precedentLedgerTs > 0 ORDER BY updated DESC`;
-  const issues = await searchJql(jql, ['summary'], [LEDGER_PROP], 100);
-  const entries = issues.flatMap((i) => verifiedLedger(i.key, i.properties?.[LEDGER_PROP]).entries).sort((a, b) => (a.at < b.at ? 1 : -1));
+  const issues = await searchJql(jql, ['summary', 'resolutiondate', 'components', 'labels', 'status'], [LEDGER_PROP, SYNTH], 100);
+  const perIssue = issues.map((i) => ({ issue: i, entries: verifiedLedger(i.key, i.properties?.[LEDGER_PROP]).entries }));
+  const outcomes = await ledgerOutcomes(perIssue).catch((e) => (console.warn('ledger outcomes failed', e.message), new Map()));
+  const entries = perIssue
+    .flatMap(({ entries: es }) => es)
+    .map((e) => (e.kind === 'ack' && outcomes.has(outcomeKey(e)) ? { ...e, outcome: outcomes.get(outcomeKey(e)) } : e))
+    .sort((a, b) => (a.at < b.at ? 1 : -1));
   return ledgerForProject(entries, projectKey).slice(0, 200);
+}
+
+const outcomeKey = (e) => `${e.issueKey}|${e.findingId}|${e.at}`;
+const areaOfFields = (f) => f?.components?.[0]?.name ?? f?.labels?.find((l) => l.startsWith('area:'))?.slice(5) ?? null;
+
+/** For acks on shipped changes: one incident search per area, then the pure join from engine/eval.js. */
+async function ledgerOutcomes(perIssue) {
+  const shipped = perIssue
+    .filter(({ issue: i, entries }) => entries.some((e) => e.kind === 'ack') && (i.fields?.status?.statusCategory?.key === 'done' || lastRelease(entries)))
+    .map(({ issue: i, entries }) => ({
+      key: i.key,
+      summary: i.fields?.summary ?? null,
+      area: areaOfFields(i.fields),
+      releasedAt: releaseDateOf({ recordedAt: lastRelease(entries)?.at, synthReleasedAt: i.properties?.[SYNTH]?.releasedAt, resolutiondate: i.fields?.resolutiondate }),
+      ackEntries: entries.filter((e) => e.kind === 'ack'),
+    }))
+    .filter((c) => c.area && c.releasedAt);
+  if (!shipped.length) return new Map();
+  const config = await getConfig();
+  const areas = [...new Set(shipped.map((c) => c.area))];
+  const found = new Map(await Promise.all(areas.map(async (a) => [a, await findIncidents({ name: a }, config)])));
+  const out = new Map();
+  for (const r of acceptedOutcomes(shipped.map((c) => ({ ...c, areaIncidents: found.get(c.area) ?? [] })))) {
+    out.set(outcomeKey({ issueKey: r.changeKey, ...r.ack }), { releasedAt: r.releasedAt, followedBy: r.followedBy });
+  }
+  return out;
 }
 
 /** When the change shipped: the labelled synthetic date on demo data, else Jira's resolution date. */
@@ -51,11 +86,12 @@ function causesOf(issue) {
 /** Incidents whose cause is a change in this project. */
 async function causedIncidents(projectKey) {
   const { incidentJql } = await getConfig();
-  const issues = await searchJql(`(${incidentJql || 'labels = incident'}) ORDER BY created ASC`, ['summary', 'issuelinks'], [SYNTH], 100);
+  const issues = await searchJql(`(${incidentJql || 'labels = incident'}) ORDER BY created ASC`, ['summary', 'issuelinks', 'created'], [SYNTH], 100);
   const out = [];
   for (const i of issues) {
     const causes = causesOf(i).filter((k) => k.startsWith(`${projectKey}-`));
-    if (causes.length) out.push({ incidentKey: i.key, changeKey: causes[0] });
+    const synth = i.properties?.[SYNTH];
+    if (causes.length) out.push({ incidentKey: i.key, changeKey: causes[0], summary: i.fields?.summary ?? null, occurredAt: synth?.occurredAt ?? i.fields?.created ?? null, synthetic: !!synth });
   }
   return out;
 }
@@ -73,8 +109,10 @@ export async function replayOne(incidentKey) {
 }
 
 /**
- * Risk trend points: the verdict each shipped change had when it shipped. A signed release entry in the ledger is the
+ * Every recently shipped change, with the verdict it had when it shipped. A signed release entry in the ledger is the
  * real verdict ("recorded"); otherwise re-check the change as of its release date ("reconstructed", like Hindsight).
+ * Feeds the risk trend (M11) and the scorecard (M13): per-check data always comes from the as-of reconstruction,
+ * because release entries from before M13 don't store findings.
  */
 async function shippedPoints(projectKey, ctxOf) {
   const jql = `project = ${jqlQuote(projectKey)} AND statusCategory = Done AND issuetype not in subTaskIssueTypes() AND (labels is EMPTY OR labels != "precedent-stale") ORDER BY resolutiondate DESC`;
@@ -82,13 +120,25 @@ async function shippedPoints(projectKey, ctxOf) {
   const points = await Promise.all(
     issues.map(async (i) => {
       const summary = i.fields?.summary ?? null;
-      const recorded = lastRelease(verifiedLedger(i.key, i.properties?.[LEDGER_PROP]).entries);
-      if (recorded) return { key: i.key, summary, releasedAt: recorded.at, verdict: recorded.verdict, source: 'recorded' };
-      const releasedAt = i.properties?.[SYNTH]?.releasedAt ?? i.fields?.resolutiondate;
+      const entries = verifiedLedger(i.key, i.properties?.[LEDGER_PROP]).entries;
+      const recorded = lastRelease(entries);
+      const releasedAt = releaseDateOf({ recordedAt: recorded?.at, synthReleasedAt: i.properties?.[SYNTH]?.releasedAt, resolutiondate: i.fields?.resolutiondate });
       if (!releasedAt) return null;
       const ctx = await ctxOf(i.key).catch(() => null);
-      if (!ctx) return null;
-      return { key: i.key, summary, releasedAt, verdict: checkChange(asOf(ctx, releasedAt)).verdict, source: 'reconstructed' };
+      if (!ctx && !recorded) return null;
+      const past = ctx ? checkChange(asOf(ctx, releasedAt)) : null;
+      return {
+        key: i.key,
+        summary,
+        releasedAt,
+        verdict: recorded?.verdict ?? past.verdict,
+        source: recorded ? 'recorded' : 'reconstructed',
+        checks: recorded?.checks ?? past?.findings.map((f) => f.checkId) ?? [],
+        area: ctx?.area?.name ?? null,
+        ackEntries: entries.filter((e) => e.kind === 'ack'),
+        areaIncidents: (ctx?.incidents ?? []).map(({ key, summary: s, occurredAt, causedBy }) => ({ key, summary: s, occurredAt, causedBy: causedBy ?? [] })),
+        synthetic: !!i.properties?.[SYNTH],
+      };
     }),
   );
   return points.filter(Boolean);
@@ -98,7 +148,7 @@ async function shippedPoints(projectKey, ctxOf) {
 export async function radarReplay(projectKey, { refresh = false } = {}) {
   if (!refresh) {
     const cached = await getReplayCache(projectKey);
-    if (cached?.trend) return cached; // caches from before M11 have no trend: rebuild once
+    if (cached?.evaluation) return cached; // caches from before M13 have no scorecard: rebuild once
   }
   // one gatherContext per change, shared by the replay and the trend
   const ctxs = new Map();
@@ -126,7 +176,9 @@ export async function radarReplay(projectKey, { refresh = false } = {}) {
   const { caught, total } = summariseReplays(replays);
   const incidents = replays.map((r) => ({ key: r.incident.key, summary: r.incident.summary, occurredAt: r.incident.occurredAt, changeKey: r.change.key }));
   const trend = buildTrend(ships, incidents, { now: new Date().toISOString() });
-  const result = { at: new Date().toISOString(), caught, total, replays, skipped, trend };
+  const synthetic = ships.some((s) => s.synthetic) || pairs.some((p) => p.synthetic);
+  const evaluation = { ...evaluate(ships, pairs, { synthetic, limit: MAX_SHIPS }), outcomes: acceptedOutcomes(ships), outcomeDays: OUTCOME_DAYS };
+  const result = { at: new Date().toISOString(), caught, total, replays, skipped, trend, evaluation };
   await setReplayCache(projectKey, result);
   return result;
 }
