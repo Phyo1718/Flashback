@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { events, router } from '@forge/bridge';
+import { events, router, view } from '@forge/bridge';
 import { call } from '../api.js';
 import BlastMap from '../components/BlastMap.jsx';
 import FindingCard from '../components/FindingCard.jsx';
 import SeedRunner from '../components/SeedRunner.jsx';
 import { Verdict, verdictCopy } from '../components/Verdict.jsx';
+import IncidentHistory from '../components/IncidentHistory.jsx';
+import { fmtDate } from '../format.js';
 
 const n = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
@@ -50,11 +52,27 @@ export default function Panel({ context }) {
       const r = await call('markReleased');
       setResult(r.result);
       setNotice(r.released ? { tone: 'success', text: `Moved to ${r.status}. Recorded in the risk ledger.` } : { tone: 'error', text: r.reason });
+      // Jira's own status pill doesn't know we transitioned the issue; ask the issue view to reload.
+      if (r.released) setTimeout(() => Promise.resolve().then(() => view.refresh()).catch(() => {}), 1500);
     });
 
   if (error) return <div className="pc"><div className="notice error">Precedent couldn't check this change: {error} <button className="link" onClick={load}>Retry</button></div></div>;
   if (!result) return <Skeleton />;
-  if (result.noArea) return <NoArea onSeeded={load} />;
+  if (result.incident) {
+    return (
+      <div className="pc">
+        {result.history?.length ? (
+          <IncidentHistory items={result.history} />
+        ) : (
+          <div className="empty">
+            <div className="empty-title">No Precedent record for the cause yet</div>
+            <p className="muted">Link this incident to the change that caused it ("is caused by"). If Precedent checked that change, you'll see who accepted which risk, and why.</p>
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (result.noArea) return <>{result.history?.length > 0 && <div className="pc"><IncidentHistory items={result.history} /></div>}<NoArea onSeeded={load} /></>;
 
   const open = result.findings.filter((f) => !f.acknowledged);
   const accepted = result.findings.filter((f) => f.acknowledged);
@@ -65,6 +83,7 @@ export default function Panel({ context }) {
   if (result.verdict === 'ready' && !result.findings.length) {
     return (
       <div className="pc">
+        <IncidentHistory items={result.history} />
         <div className="quiet">
           <Verdict verdict="ready" compact />
           <span>Nothing in Jira, JSM or Confluence says this change is risky.</span>
@@ -87,6 +106,8 @@ export default function Panel({ context }) {
         <button className="link small" onClick={() => setShowMap((v) => !v)}>{showMap ? 'Hide map' : 'Show map'}</button>
       </header>
 
+      <IncidentHistory items={result.history} />
+
       {showMap && <BlastMap result={result} />}
 
       {notice && <div className={`notice ${notice.tone}`}>{notice.text}</div>}
@@ -106,7 +127,7 @@ export default function Panel({ context }) {
               <div>
                 <div>{f.title}</div>
                 <div className="muted small">
-                  Accepted by <strong>{f.acknowledged.byName}</strong> on {new Date(f.acknowledged.at).toLocaleDateString()}: “{f.acknowledged.reason}”
+                  Accepted by <strong>{f.acknowledged.byName}</strong> on {fmtDate(f.acknowledged.at)}: “{f.acknowledged.reason}”
                 </div>
               </div>
             </div>

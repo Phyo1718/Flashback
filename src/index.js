@@ -1,4 +1,5 @@
 import Resolver from '@forge/resolver';
+import { releaseGate } from './engine/gate.js';
 import { runCheck, publicResult, fixFinding, acknowledgeFinding, markReleased, getLedger, assertIssueKey } from './service.js';
 import { runNextStep, seedStatus } from './seed/seed.js';
 import { getConfig } from './store.js';
@@ -44,10 +45,7 @@ export async function validateRelease(args) {
   try {
     const key = assertIssueKey(args.issue?.key);
     // Admins attach this validator to the transition(s) that ship work (e.g. "Released"), so every call is a release.
-    const r = await runCheck(key);
-    if (r.verdict !== 'blocked') return { result: true };
-    const must = r.findings.filter((f) => f.level === 'must' && !f.acknowledged).map((f) => f.title);
-    return { result: false, errorMessage: `Precedent: ${must.length} must-fix item${must.length > 1 ? 's' : ''} open — ${must.join('; ')}. Open the Precedent panel on ${key} to fix.` };
+    return releaseGate(await runCheck(key));
   } catch (e) {
     console.error('validator error', e);
     // Fail open: a bug in Precedent must never lock a team out of their workflow.

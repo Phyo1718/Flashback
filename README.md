@@ -33,6 +33,13 @@ The **blast map** draws the search itself: concentric rings around the change (a
 people and related changes), each coloured by what the checks found. You see how deep the search went, not just
 its conclusion.
 
+**Accountability.** Fix buttons act directly: add the owner, turn postmortem lessons into a checklist subtask, create a
+runbook review task. Risks that are acceptable get acknowledged with a reason, and **Mark as released** records the
+release. Every action lands in a risk ledger. When an incident is later linked to the change that caused it ("is caused
+by"), the incident shows the whole story: _checked on 2 Dec, Maya accepted "runbook out of date": "walked through it",
+released with verdict Ready_. An optional workflow validator blocks the shipping transition while a must-fix is open,
+and fails open if Precedent itself errors.
+
 **Hindsight replay** re-runs the checks on the changes that caused past incidents, using only the data that existed
 before each release, to show which incidents would have been flagged.
 
@@ -69,7 +76,10 @@ runbooks and postmortems. Every demo item is labelled `precedent-demo` and marke
 
 - The seeded hero change is **Blocked: 1 must-fix + 2 to review**. The search covers 3 incidents, 3 pages and the
   owner of `checkout-api`.
-- 13 engine tests: verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay.
+- Full loop verified on the demo site: Blocked → fix → fix → acknowledge → Ready → released, and the follow-up
+  incident shows the recorded history.
+- 18 tests: verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
+  backlink, release gate.
 
 ## Data and privacy
 

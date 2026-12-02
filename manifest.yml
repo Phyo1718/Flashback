@@ -4,7 +4,6 @@ modules:
       resource: ui
       resolver:
         function: resolver
-      viewportSize: large
       title: Precedent
       icon: resource:icons;precedent.svg
   jira:adminPage:
