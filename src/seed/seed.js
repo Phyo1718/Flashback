@@ -1,8 +1,10 @@
 import { jira, confluence, route } from '../data/http.js';
 import { textToAdf } from '../data/adf.js';
-import { areaLabel } from '../data/gather.js';
-import { getSeed, setSeed, setConfig, getConfig, clearIssueData, clearReplayCache } from '../store.js';
-import { SPACE, PROJECTS, COMPONENTS, SYNTH_NOTE, CAUSING_CHANGES, INCIDENTS, HISTORY, DEMO_CHANGES, runbooks, postmortemBody } from './scenario.js';
+import { areaLabel, gatherContext } from '../data/gather.js';
+import { asOf } from '../engine/context.js';
+import { checkChange } from '../engine/checkChange.js';
+import { getSeed, setSeed, setConfig, getConfig, clearIssueData, clearReplayCache, addAck } from '../store.js';
+import { SPACE, PROJECTS, COMPONENTS, SYNTH_NOTE, CAUSING_CHANGES, INCIDENTS, HISTORY, DEMO_CHANGES, ACCEPTED_RISKS, runbooks, postmortemBody } from './scenario.js';
 
 // "Load demo scenario" — runs as a sequence of small steps invoked one by one from the UI, so each stays
 // well inside the 25 s resolver limit and the user sees progress. State lives in KVS under `seed`.
@@ -17,6 +19,7 @@ export const STEPS = [
   { id: 'incidents', label: 'Recording past incidents' },
   { id: 'incident-links', label: 'Linking incidents to the changes that caused them' },
   { id: 'confluence', label: 'Writing runbooks and postmortems' },
+  { id: 'accepted-risks', label: 'Recording risks accepted before release' },
   { id: 'finish', label: 'Wrapping up' },
 ];
 
@@ -348,6 +351,22 @@ const steps = {
         body: { representation: 'storage', value: p.body },
       });
       await confluence.post(route`/wiki/rest/api/content/${created.id}/label`, p.labels.map((name) => ({ prefix: 'global', name })));
+    });
+  },
+
+  // Signed acceptances dated just before each change's synthetic release. The finding id comes from the engine itself
+  // (as of the release date), so the ack matches what Precedent would have raised then. Reason text is labelled [demo].
+  async 'accepted-risks'(state) {
+    const shipped = new Map([...CAUSING_CHANGES, ...HISTORY.map(([, , releasedDaysAgo], i) => ({ id: `h${i}`, releasedDaysAgo }))].map((c) => [c.id, c]));
+    await eachOnce(state, 'acks', ACCEPTED_RISKS, async (a) => {
+      const key = state.keys[a.change];
+      const c = shipped.get(a.change);
+      if (!key || !c) return console.warn('accepted risk: unknown change', a.change);
+      const at = daysAgoIso(c.releasedDaysAgo + a.daysBeforeRelease);
+      const { findings } = checkChange(asOf(await gatherContext(key), at));
+      const f = findings.find((x) => x.checkId === a.check && x.canAcknowledge) ?? findings.find((x) => x.canAcknowledge);
+      if (!f) return console.warn('accepted risk: nothing to accept on', key);
+      await addAck(key, f.id, { by: state.me.accountId, byName: state.me.displayName, at, reason: a.reason, title: f.title, level: f.level, quotes: f.quotes ?? null, via: 'demo data' });
     });
   },
 

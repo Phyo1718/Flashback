@@ -48,6 +48,7 @@ modules:
         - Why is this change blocked?
         - Would Precedent have caught OPS-12?
         - Help me write the lessons for this incident
+        - How accurate is Precedent on PAY?
       actions:
         - check-change
         - explain-finding
@@ -55,6 +56,7 @@ modules:
         - acknowledge-finding
         - draft-lessons
         - save-lessons
+        - evaluate-project
   rovo:mcp:
     - key: precedent-mcp
       name: Precedent
@@ -65,6 +67,7 @@ modules:
         - acknowledge-finding
         - draft-lessons
         - save-lessons
+        - evaluate-project
   action:
     - key: check-change
       name: Check a change before release
@@ -164,6 +167,19 @@ modules:
           type: string
           required: true
           description: The exact lessons the user approved, one per line (1 to 6 lines).
+    - key: evaluate-project
+      name: How accurate is Precedent on a project
+      function: rovo-evaluate
+      actionVerb: GET
+      description: >
+        Scorecard for a project's recently shipped changes: recall, precision, per-check contribution, missed changes,
+        and incidents that followed accepted risks. Same numbers as the Hindsight tab.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example PAY. Defaults to the current issue's project.
   jira:workflowValidator:
     - key: precedent-release-validator
       name: Precedent release check
@@ -184,6 +200,8 @@ modules:
       handler: rovo.replayIncidentTool
     - key: rovo-acknowledge
       handler: rovo.acknowledgeFindingTool
+    - key: rovo-evaluate
+      handler: rovo.evaluateProjectTool
     - key: rovo-draft-lessons
       handler: rovo.draftLessonsTool
     - key: rovo-save-lessons

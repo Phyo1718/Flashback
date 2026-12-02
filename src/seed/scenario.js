@@ -103,3 +103,11 @@ export function postmortemBody(inc, key) {
 <h2>Lessons learned</h2><ul>${inc.lessons.map((l) => `<li>${l}</li>`).join('')}</ul>
 <h2>Appendix</h2><ul><li>Dashboards and graphs attached in the incident ticket.</li></ul>`;
 }
+
+// M13 accepted-risk outcomes: risks "accepted" before release on two shipped changes, each followed by an incident in
+// the same area within 30 days. Refers to ids above (c-round caused i-jpy; h11 = "Remove legacy v1 payments endpoint",
+// followed by i-backlog, which it did not cause). Only the ledger changes: Hindsight and the risk trend stay as they are.
+export const ACCEPTED_RISKS = [
+  { change: 'c-round', check: 'area-broke-before', daysBeforeRelease: 2, reason: '[demo] Rounding only touches partial refunds; we will watch refund amounts after release.' },
+  { change: 'h11', check: 'area-broke-before', daysBeforeRelease: 1, reason: '[demo] The v1 endpoint has had no traffic for months; removing it is low risk.' },
+];
