@@ -3,6 +3,7 @@ import { releaseGate } from './engine/gate.js';
 import { runCheck, publicResult, fixFinding, acknowledgeFinding, markReleased, getLedger, assertIssueKey } from './service.js';
 import { runNextStep, seedStatus } from './seed/seed.js';
 import { getConfig } from './store.js';
+import { radarChanges, radarLedger, radarReplay } from './radar.js';
 import { runAsApp, runAsUser } from './data/http.js';
 
 // Resolver functions called from the Custom UI via @forge/bridge invoke().
@@ -12,6 +13,13 @@ const resolver = new Resolver();
 function issueKeyOf(req) {
   const fromContext = req.context?.extension?.issue?.key;
   return assertIssueKey(fromContext ?? req.payload?.issueKey);
+}
+
+/** Project key from the project page context (Release Radar), validated. */
+function projectKeyOf(req) {
+  const key = req.context?.extension?.project?.key ?? req.payload?.projectKey;
+  if (typeof key !== 'string' || !/^[A-Z][A-Z0-9_]{0,19}$/.test(key)) throw new Error('Invalid project key');
+  return key;
 }
 
 // Wrap so the UI always receives { ok, data | error } instead of opaque bridge errors.
@@ -32,6 +40,9 @@ resolver.define('markReleased', safe(async (req) => markReleased(issueKeyOf(req)
 resolver.define('getLedger', safe(async (req) => getLedger(req.payload?.issueKey ? assertIssueKey(req.payload.issueKey) : issueKeyOf(req))));
 resolver.define('seedStatus', safe(async () => seedStatus()));
 resolver.define('seedNext', safe(async (req) => runNextStep({ restart: !!req.payload?.restart })));
+resolver.define('radarChanges', safe(async (req) => radarChanges(projectKeyOf(req))));
+resolver.define('radarLedger', safe(async (req) => radarLedger(projectKeyOf(req))));
+resolver.define('radarReplay', safe(async (req) => radarReplay(projectKeyOf(req), { refresh: !!req.payload?.refresh })));
 resolver.define('getConfig', safe(async () => getConfig()));
 
 export const handler = resolver.getDefinitions();

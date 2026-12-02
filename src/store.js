@@ -6,6 +6,7 @@ import { DEFAULT_CONFIG } from './engine/checkChange.js';
 //   ack:{issueKey}              -> { [findingId]: { by, byName, at, reason, title, level } }
 //   ledger:{issueKey}:{ts}      -> immutable ledger entry (ack / fix / release)
 //   seed                        -> demo seeding state
+//   replay:project:{projectKey} -> cached Hindsight replay { at, caught, total, replays }
 
 export async function getConfig() {
   const stored = (await kvs.get('config')) ?? {};
@@ -60,3 +61,6 @@ export async function clearIssueData(issueKey) {
 
 export const getSeed = async () => (await kvs.get('seed')) ?? null;
 export const setSeed = async (v) => kvs.set('seed', v);
+
+export const getReplayCache = async (projectKey) => (await kvs.get(`replay:project:${projectKey}`)) ?? null;
+export const setReplayCache = async (projectKey, v) => kvs.set(`replay:project:${projectKey}`, v);

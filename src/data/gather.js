@@ -6,12 +6,12 @@ import { getConfig } from '../store.js';
 // Builds the normalised context (see engine/context.js) for one change, from live Jira/JSM/Confluence data.
 // REST is the primary path; every call runs asUser.
 
-const SYNTH = 'precedent.synthetic'; // issue property holding labelled demo dates
+export const SYNTH = 'precedent.synthetic'; // issue property holding labelled demo dates
 const ISSUE_FIELDS = ['summary', 'status', 'assignee', 'reporter', 'description', 'components', 'labels', 'subtasks', 'issuelinks', 'created', 'priority', 'resolutiondate', 'project', 'issuetype'];
 const SERIOUS_PRIORITIES = ['Highest', 'High', 'Critical', 'Blocker'];
 const REVIEWED_RE = /last\s+reviewed:?\s*(\d{4}-\d{2}-\d{2})/i;
 
-const jqlQuote = (s) => `"${String(s).replace(/["\\]/g, '\\$&')}"`;
+export const jqlQuote = (s) => `"${String(s).replace(/["\\]/g, '\\$&')}"`;
 const cqlQuote = jqlQuote;
 export const areaLabel = (area) => `area-${area.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
@@ -51,7 +51,7 @@ async function resolveArea(fields, config) {
   return null;
 }
 
-async function searchJql(jql, fields, properties = [], max = 100) {
+export async function searchJql(jql, fields, properties = [], max = 100) {
   const res = await jira.post(route`/rest/api/3/search/jql`, { jql, fields, properties, maxResults: max });
   return res.issues ?? [];
 }
