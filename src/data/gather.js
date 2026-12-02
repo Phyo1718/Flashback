@@ -2,7 +2,9 @@ import { jira, confluence, route } from './http.js';
 import { adfToText } from './adf.js';
 import { extractLessons, stripTags } from '../engine/lessons.js';
 import { areaFromLabels } from '../engine/runbook.js';
-import { getConfig } from '../store.js';
+import { getConfig, verifiedLedger } from '../store.js';
+import { LEDGER_PROP } from '../engine/ledger.js';
+import { annotateLessons, approvalsFrom } from '../engine/learn.js';
 
 // Builds the normalised context (see engine/context.js) for one change, from live Jira/JSM/Confluence data.
 // REST is the primary path; every call runs asUser.
@@ -62,7 +64,8 @@ async function findIncidents(area, config) {
   const jql = `(${base}) AND (component = ${jqlQuote(area.name)} OR labels = ${jqlQuote(`area:${area.name}`)}) ORDER BY created DESC`;
   let issues = [];
   try {
-    issues = await searchJql(jql, ['summary', 'status', 'priority', 'labels', 'created', 'resolutiondate', 'issuelinks'], [SYNTH], 100);
+    // the incident's ledger rides along: it holds who approved its lessons (M12)
+    issues = await searchJql(jql, ['summary', 'status', 'priority', 'labels', 'created', 'resolutiondate', 'issuelinks'], [SYNTH, LEDGER_PROP], 100);
   } catch (e) {
     // component name may not exist anywhere yet → JQL error; treat as "no incidents"
     if (e.status !== 400) throw e;
@@ -83,11 +86,12 @@ async function findIncidents(area, config) {
       causedBy: [...new Set([...causedBy, ...(synth?.causedBy ?? [])])],
       synthetic: !!synth,
       status: f.status?.name,
+      lessonApprovals: i.properties?.[LEDGER_PROP] ? approvalsFrom(verifiedLedger(i.key, i.properties[LEDGER_PROP]).entries) : null,
     };
   });
 }
 
-const PAGE_EXPAND = 'body.storage,version,metadata.labels,history';
+const PAGE_EXPAND = 'body.storage,version,metadata.labels,history,space';
 
 /** Confluence REST content → normalised page (see engine/context.js). */
 function normalisePage(p) {
@@ -102,6 +106,7 @@ function normalisePage(p) {
     kind,
     labels,
     incidentKey: incLabel ? incLabel.slice(9).toUpperCase() : null,
+    spaceKey: p.space?.key ?? null,
     createdAt: p.history?.createdDate,
     lastReviewedAt: reviewed ? new Date(`${reviewed}T09:00:00Z`).toISOString() : p.version?.when,
     reviewedFromText: !!reviewed,
@@ -181,6 +186,8 @@ export async function gatherContext(issueKey, { siteUrl } = {}) {
   ]);
 
   const incidentKeys = new Set(incidents.map((i) => i.key));
+  const approvals = new Map(incidents.filter((i) => i.lessonApprovals).map((i) => [i.key, i.lessonApprovals]));
+  const datedLessons = annotateLessons(lessons, new Map(pages.map((p) => [p.id, p])), approvals);
   base.issue.links = base.issue.links.map((l) => ({ ...l, isIncidentLink: incidentKeys.has(l.key) }));
   const people = new Set([area.lead?.accountId, base.issue.assigneeId, ...base.issue.watcherIds].filter(Boolean));
 
@@ -188,7 +195,7 @@ export async function gatherContext(issueKey, { siteUrl } = {}) {
     ...base,
     incidents,
     pages: pages.filter((p) => p.kind !== 'other'),
-    lessons,
+    lessons: datedLessons,
     related: related.map((r) => ({ key: r.key, summary: r.fields.summary, status: r.fields.status?.name })),
     searched: {
       issues: 1 + related.length + base.issue.links.length + base.issue.subtasks.length,

@@ -5,6 +5,7 @@ import { withIntegrity } from './engine/integrity.js';
 import { applyFix, releaseIssue } from './fixes.js';
 import { jira, route } from './data/http.js';
 import { causingChangeKeys, summariseLedger, isIncident } from './engine/backlink.js';
+import { incidentLessons } from './engine/learn.js';
 
 // Service layer: the single entry point used by the issue panel, Release Radar, workflow validator,
 // Rovo actions and MCP tools. Everything goes through runCheck → checkChange.
@@ -41,7 +42,17 @@ export async function runCheck(issueKey) {
   const ctx = await gatherContext(issueKey);
   const history = await incidentHistory(ctx.issue).catch((e) => (console.warn('incident history failed', e.message), []));
   if (isIncident(ctx.issue)) {
-    return { issueKey, incident: true, history, issue: { key: ctx.issue.key, summary: ctx.issue.summary, status: ctx.issue.status }, verdict: 'ready', findings: [], searched: ctx.searched };
+    return {
+      issueKey,
+      incident: true,
+      history,
+      lessons: incidentLessons(ctx), // M12: write the lessons once it's resolved
+      issue: { key: ctx.issue.key, summary: ctx.issue.summary, status: ctx.issue.status },
+      verdict: 'ready',
+      findings: [],
+      searched: ctx.searched,
+      _ctx: ctx,
+    };
   }
   if (!ctx.area) {
     return { issueKey, noArea: true, history, issue: { key: ctx.issue.key, summary: ctx.issue.summary, status: ctx.issue.status }, verdict: 'ready', findings: [], searched: ctx.searched };
@@ -61,7 +72,7 @@ export async function runCheck(issueKey) {
 
 export const publicResult = ({ _ctx, ...rest }) => rest;
 
-async function me(accountId) {
+export async function me(accountId) {
   try {
     // by accountId, not /myself: AI callers may run asApp (see rovo.js), where /myself would be the app
     const u = accountId ? await jira.get(route`/rest/api/3/user?accountId=${accountId}`) : await jira.get(route`/rest/api/3/myself`);

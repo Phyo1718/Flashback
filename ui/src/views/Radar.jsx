@@ -82,7 +82,7 @@ function Changes({ state }) {
   );
 }
 
-const KIND = { ack: 'Accepted risk', fix: 'Fixed', release: 'Released', integrity: 'Tampered' };
+const KIND = { ack: 'Accepted risk', fix: 'Fixed', release: 'Released', lessons: 'Lessons', integrity: 'Tampered' };
 const INTEGRITY = { tampered: 'Changed outside Precedent', unsigned: 'Unsigned' };
 
 function Ledger({ state }) {
@@ -90,7 +90,7 @@ function Ledger({ state }) {
   if (!state.data.length) return <p className="muted">Nothing recorded yet. Fixes, accepted risks and releases from the issue panel appear here.</p>;
   return (
     <>
-      <p className="muted small">Every fix, accepted risk and release recorded by Precedent in this project, newest first. Precedent only appends, and signs every entry: anything edited outside Precedent is flagged.</p>
+      <p className="muted small">Every fix, accepted risk, release and approved lesson recorded by Precedent in this project, newest first. Precedent only appends, and signs every entry: anything edited outside Precedent is flagged.</p>
       <ul className="radar-list">
         {state.data.map((e, i) => (
           <li key={`${e.issueKey}-${e.at}-${i}`} className={`radar-row ${e.integrity === 'tampered' ? 'row-tampered' : ''}`}>

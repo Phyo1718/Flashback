@@ -35,6 +35,9 @@ export const INCIDENTS = [
     lessons: ['Every webhook retry or replay must be idempotent: check the payment_intent id before charging.', 'Load-test retry paths against the provider sandbox before release.'] },
   { id: 'i-jpy', area: 'refunds', daysAgo: 15, hours: 1, priority: 'High', summary: 'Wrong refund amounts for JPY orders', causedBy: 'c-round',
     lessons: ['Currency logic changes need test cases for zero-decimal currencies (JPY, KRW).'] },
+  // M12 learning loop: resolved last week, nobody has written the lessons yet. Caused by no PAY change, so Hindsight
+  // and the risk trend don't move. Write its lessons in the incident panel and the hero change (checkout-api) quotes them.
+  { id: 'i-backlog', area: 'checkout-api', daysAgo: 9, hours: 2, priority: 'High', summary: 'Payment confirmations delayed 40 minutes by webhook queue backlog', causedBy: null, lessons: null },
 ];
 
 // Background history so the app has something to search (shown as "searched N items"). Third value: synthetic release

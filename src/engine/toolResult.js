@@ -40,6 +40,7 @@ function findingOut(f, i, full = false) {
     title: f.title,
     detail: f.detail,
     ...(f.quotes?.length ? { lessons: f.quotes } : {}),
+    ...(f.approvedBy ? { lessonsApprovedBy: { name: f.approvedBy.byName, at: f.approvedBy.at } } : {}),
     evidence: (f.evidence ?? []).map(evidenceText),
     ...(f.escalatedBy ? { raisedToMustFixBecause: f.escalatedBy } : {}),
     accepted: f.acknowledged ? { by: f.acknowledged.byName, reason: f.acknowledged.reason, at: f.acknowledged.at } : null,
