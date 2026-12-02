@@ -92,3 +92,5 @@ export const setSeed = async (v) => kvs.set('seed', v);
 
 export const getReplayCache = async (projectKey) => (await kvs.get(`replay:project:${projectKey}`)) ?? null;
 export const setReplayCache = async (projectKey, v) => kvs.set(`replay:project:${projectKey}`, v);
+/** A release adds a point to the risk trend: drop the cache so the next Radar load rebuilds it. */
+export const clearReplayCache = async (projectKey) => kvs.delete(`replay:project:${projectKey}`);

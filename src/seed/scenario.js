@@ -37,12 +37,14 @@ export const INCIDENTS = [
     lessons: ['Currency logic changes need test cases for zero-decimal currencies (JPY, KRW).'] },
 ];
 
-// Background history so the app has something to search (shown as "searched N items").
+// Background history so the app has something to search (shown as "searched N items"). Third value: synthetic release
+// date (days ago), spread over ~30 weeks so the Radar risk trend has history; some ship into an area shortly after an
+// incident there, so they reconstruct as flagged without causing one (honest: not every flag ends in an incident).
 export const HISTORY = [
-  ['checkout-api', 'Add Apple Pay to checkout'], ['checkout-api', 'Log provider response codes'], ['checkout-api', 'Retry DNS lookups for provider endpoint'],
-  ['refunds', 'Refund status email template'], ['refunds', 'Expose refund reason codes in API'], ['storefront-ui', 'Redesign cart summary'],
-  ['storefront-ui', 'Dark mode for checkout page'], ['storefront-ui', 'Fix focus ring on pay button'], ['checkout-api', 'Rate limit checkout API per merchant'],
-  ['refunds', 'Partial refunds for bundles'], ['storefront-ui', 'Localise price formatting'], ['checkout-api', 'Remove legacy v1 payments endpoint'],
+  ['checkout-api', 'Add Apple Pay to checkout', 196], ['checkout-api', 'Log provider response codes', 182], ['checkout-api', 'Retry DNS lookups for provider endpoint', 168],
+  ['refunds', 'Refund status email template', 154], ['refunds', 'Expose refund reason codes in API', 140], ['storefront-ui', 'Redesign cart summary', 112],
+  ['storefront-ui', 'Dark mode for checkout page', 98], ['storefront-ui', 'Fix focus ring on pay button', 84], ['checkout-api', 'Rate limit checkout API per merchant', 105],
+  ['refunds', 'Partial refunds for bundles', 56], ['storefront-ui', 'Localise price formatting', 28], ['checkout-api', 'Remove legacy v1 payments endpoint', 33],
 ];
 
 // The changes the demo is about (open, In Review).

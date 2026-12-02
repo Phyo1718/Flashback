@@ -1,7 +1,7 @@
 import { jira, confluence, route } from '../data/http.js';
 import { textToAdf } from '../data/adf.js';
 import { areaLabel } from '../data/gather.js';
-import { getSeed, setSeed, setConfig, getConfig, clearIssueData } from '../store.js';
+import { getSeed, setSeed, setConfig, getConfig, clearIssueData, clearReplayCache } from '../store.js';
 import { SPACE, PROJECTS, COMPONENTS, SYNTH_NOTE, CAUSING_CHANGES, INCIDENTS, HISTORY, DEMO_CHANGES, runbooks, postmortemBody } from './scenario.js';
 
 // "Load demo scenario" — runs as a sequence of small steps invoked one by one from the UI, so each stays
@@ -106,8 +106,9 @@ async function clearDemoIssues(state, name, projectKey) {
   return state[`${name}Stale`] ?? [];
 }
 
-const STALE_PREFIX = '[stale demo] ';
-// Old demo pages: rename (titles must be unique per space, and the space is reused) and swap every label for
+const STALE_PREFIX = '[stale demo';
+// Old demo pages: rename (titles must be unique per space, and the space is reused; the page id keeps a page retired by
+// this reset from clashing with the same page retired by an earlier one) and swap every label for
 // precedent-stale, so neither the runbook nor the lessons search can find them. Page stays readable; nothing deleted.
 async function retirePage(id) {
   const page = await confluence.get(route`/wiki/api/v2/pages/${id}?body-format=storage`);
@@ -115,7 +116,7 @@ async function retirePage(id) {
     await confluence.put(route`/wiki/api/v2/pages/${id}`, {
       id,
       status: 'current',
-      title: `${STALE_PREFIX}${page.title}`.slice(0, 255),
+      title: `${STALE_PREFIX} ${id}] ${page.title}`.slice(0, 255),
       body: { representation: 'storage', value: page.body.storage.value },
       version: { number: page.version.number + 1, message: 'Precedent demo reset' },
     });
@@ -202,7 +203,7 @@ const steps = {
     const blocker = { id: 'blocker', area: 'refunds', summary: 'Refund ETA endpoint in payments-core', description: 'Expose expected settlement date per refund.' };
     const items = [
       ...CAUSING_CHANGES.map((c) => ({ ...c, done: true })),
-      ...HISTORY.map(([area, summary], i) => ({ id: `h${i}`, area, summary, description: 'Rollback: revert the release.', done: true })),
+      ...HISTORY.map(([area, summary, releasedDaysAgo], i) => ({ id: `h${i}`, area, summary, releasedDaysAgo, description: 'Rollback: revert the release.', done: true })),
       blocker,
       ...DEMO_CHANGES,
     ];
@@ -227,7 +228,8 @@ const steps = {
       res.issues.forEach((iss, i) => (state.keys[items[i].id] = iss.key));
     });
 
-    await eachOnce(state, 'props', CAUSING_CHANGES, (c) => setProp(state.keys[c.id], { releasedAt: daysAgoIso(c.releasedDaysAgo), note: 'synthetic demo date' }));
+    const shipped = items.filter((x) => x.releasedDaysAgo != null); // causing changes + history: synthetic release dates for Hindsight and the risk trend
+    await eachOnce(state, 'props', shipped, (c) => setProp(state.keys[c.id], { releasedAt: daysAgoIso(c.releasedDaysAgo), note: 'synthetic demo date' }));
     await eachOnce(state, 'done', items.filter((x) => x.done), (it) => transitionTo(state.keys[it.id], toDone));
     await eachOnce(state, 'in-progress', [blocker, ...DEMO_CHANGES], (it) => transitionTo(state.keys[it.id], toInProgress));
 
@@ -350,6 +352,7 @@ const steps = {
   },
 
   async finish(state) {
+    await clearReplayCache(state.changesKey); // Hindsight + risk trend still point at the retired issues otherwise
     await setConfig({ incidentJql: 'labels = incident', demo: { changesKey: state.changesKey, incidentsKey: state.incidentsKey, spaceKey: state.spaceKey } });
     state.heroKey = state.keys.hero;
     state.contrastKey = state.keys.contrast;

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { router } from '@forge/bridge';
 import { call } from '../api.js';
 import { Verdict } from '../components/Verdict.jsx';
+import { RiskTrend } from '../components/RiskTrend.jsx';
 
 // Release Radar (project page): open changes by risk, the project's ledger, and Hindsight replay.
 const TABS = [
@@ -118,10 +119,18 @@ function Ledger({ state }) {
 
 function Hindsight({ state, onRerun }) {
   if (!state.data) return <Status state={state} what="the replay" />;
-  const { caught, total, replays, skipped, at } = state.data;
-  if (!total) return <p className="muted">No incidents are linked to changes in this project yet, so there is nothing to replay.</p>;
+  const { caught, total, replays, skipped, at, trend } = state.data;
+  const trendEl = trend?.weeks?.length ? <RiskTrend trend={trend} /> : null;
+  if (!total)
+    return (
+      <>
+        {trendEl}
+        <p className="muted">No incidents are linked to changes in this project yet, so there is nothing to replay.</p>
+      </>
+    );
   return (
     <>
+      {trendEl}
       <div className="hindsight-score">
         <span className="hindsight-num">
           {caught}/{total}
