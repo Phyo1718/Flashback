@@ -283,3 +283,11 @@ button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2
 .cov-bar { display: inline-block; width: 80px; height: 6px; border-radius: 3px; background: var(--neutral-bg); overflow: hidden; vertical-align: middle; margin-right: 6px; }
 .cov-bar > span { display: block; height: 100%; background: var(--ok-bold); }
 .save-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 10px 0; background: var(--surface); }
+
+/* M9 integrity */
+.integrity-banner { margin: 8px 0; }
+.integrity-list { margin: 4px 0 0; padding-left: 18px; }
+.integrity-note, .integrity-tampered { color: var(--must); font-weight: 600; }
+.integrity-unsigned { color: var(--ds-text-subtlest, #626f86); }
+.row-tampered { box-shadow: inset 3px 0 0 var(--must-bold); }
+.ledger-integrity { background: var(--must-bg); color: var(--must); }

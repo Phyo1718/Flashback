@@ -81,17 +81,18 @@ function Changes({ state }) {
   );
 }
 
-const KIND = { ack: 'Accepted risk', fix: 'Fixed', release: 'Released' };
+const KIND = { ack: 'Accepted risk', fix: 'Fixed', release: 'Released', integrity: 'Tampered' };
+const INTEGRITY = { tampered: 'Changed outside Precedent', unsigned: 'Unsigned' };
 
 function Ledger({ state }) {
   if (!state.data) return <Status state={state} what="the ledger" />;
   if (!state.data.length) return <p className="muted">Nothing recorded yet. Fixes, accepted risks and releases from the issue panel appear here.</p>;
   return (
     <>
-      <p className="muted small">Every fix, accepted risk and release recorded by Precedent in this project, newest first. Precedent only appends; it never rewrites an entry.</p>
+      <p className="muted small">Every fix, accepted risk and release recorded by Precedent in this project, newest first. Precedent only appends, and signs every entry: anything edited outside Precedent is flagged.</p>
       <ul className="radar-list">
         {state.data.map((e, i) => (
-          <li key={`${e.issueKey}-${e.at}-${i}`} className="radar-row">
+          <li key={`${e.issueKey}-${e.at}-${i}`} className={`radar-row ${e.integrity === 'tampered' ? 'row-tampered' : ''}`}>
             <span className={`chip ledger-kind ledger-${e.kind}`}>{KIND[e.kind] ?? e.kind}</span>
             <span className="radar-main">
               <span className="radar-title">
@@ -102,6 +103,11 @@ function Ledger({ state }) {
                 {e.byName ?? 'Unknown'}
                 {e.via ? ` via ${e.via}` : ''} · {fmtDate(e.at)}
               </span>
+              {INTEGRITY[e.integrity] && (
+                <span className={`small integrity-${e.integrity}`} title={e.integrityNote}>
+                  {e.integrity === 'tampered' ? '⚠ ' : ''}{e.integrityNote ?? INTEGRITY[e.integrity]}
+                </span>
+              )}
             </span>
           </li>
         ))}
