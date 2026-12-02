@@ -28,3 +28,25 @@ export function filterCounts(findings) {
   for (const f of findings) c[findingStatus(f)] += 1;
   return c;
 }
+
+const RANK = { must: 0, should: 1 };
+
+/**
+ * Guided tour order: flagged nodes only, must-fix before review, then inside-out (the change, then incidents and
+ * pages, then people and other changes). Stable within a ring, so the tour follows the map's own layout.
+ */
+export const tourSteps = (nodes) =>
+  nodes
+    .map((n, i) => ({ n, i }))
+    .filter(({ n }) => n.status in RANK)
+    .sort((a, b) => RANK[a.n.status] - RANK[b.n.status] || (a.n.ring ?? 0) - (b.n.ring ?? 0) || a.i - b.i)
+    .map(({ n }) => n.id);
+
+/** Rovo prompt per verdict ("Ask Precedent why"). Null when there is nothing to ask about. */
+export function askPrompt(result) {
+  const key = result?.issue?.key;
+  if (!key) return null;
+  if (result.verdict === 'blocked') return `Why is ${key} blocked, and what clears it?`;
+  if (result.verdict === 'care') return `${key} is "Ship with care": which risks should we review or accept before release, and why?`;
+  return null;
+}

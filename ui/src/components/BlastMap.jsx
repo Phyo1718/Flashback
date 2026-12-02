@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@forge/bridge';
-import { CENTER, findingsForNode, matchesFilter, nodeStatus } from '../mapLinks.js';
+import { CENTER, findingsForNode, matchesFilter, nodeStatus, tourSteps } from '../mapLinks.js';
 
 // The blast map: concentric rings around the change.
 //   centre: the change and the area it touches
@@ -8,6 +8,10 @@ import { CENTER, findingsForNode, matchesFilter, nodeStatus } from '../mapLinks.
 //   ring 3: people and other open changes
 // Nodes light up by what the checks found, so the depth of the search is visible, not just the conclusion.
 // It is also the way in: select a node to see its findings; hover a finding and its evidence lights up here.
+// Guided tour (demo moment): Play steps through each flagged node — select, popover, linked findings highlighted.
+
+const TOUR_MS = 2200;
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 const W = 640;
 const H = 320;
@@ -84,6 +88,29 @@ export default function BlastMap({ result, filter, onFilter, counts, selected, o
     return () => clearTimeout(t);
   }, [nodes]);
 
+  // Guided tour: { steps, i, playing }. With reduced motion it never auto-advances; Next moves on.
+  const steps = useMemo(() => tourSteps(nodes), [nodes]);
+  const [tour, setTour] = useState(null);
+  const startTour = () => steps.length && setTour({ steps, i: 0, playing: !reducedMotion() });
+  const stopTour = () => setTour(null);
+  const nextStep = () => setTour((t) => (t && t.i + 1 < t.steps.length ? { ...t, i: t.i + 1 } : t && { ...t, playing: false }));
+  useEffect(() => {
+    if (tour) onSelect(tour.steps[tour.i], { tour: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tour?.i, tour?.steps]);
+  useEffect(() => {
+    if (!tour?.playing) return undefined;
+    const t = setTimeout(nextStep, TOUR_MS);
+    return () => clearTimeout(t);
+  }, [tour]);
+  const atEnd = tour && tour.i === tour.steps.length - 1;
+  const reduced = useMemo(reducedMotion, []);
+  const onTourMain = () => {
+    if (!tour || atEnd) startTour();
+    else if (reduced) nextStep();
+    else setTour((t) => ({ ...t, playing: !t.playing }));
+  };
+
   // What is emphasised: a hovered finding's evidence, else the selected node, else the filter.
   const focusSet = lit?.length ? new Set(lit) : selected ? new Set([selected]) : filter !== 'all' ? new Set(nodes.filter((n) => matchesFilter(n.status, filter)).map((n) => n.id)) : null;
   const dim = (id) => focusSet && !focusSet.has(id);
@@ -93,6 +120,7 @@ export default function BlastMap({ result, filter, onFilter, counts, selected, o
 
   // Esc / background click: drop the selection and the focus-driven highlight with it.
   const clear = () => {
+    stopTour();
     onSelect(null);
     onHoverNode(null);
     if (document.activeElement instanceof SVGElement) document.activeElement.blur();
@@ -108,6 +136,7 @@ export default function BlastMap({ result, filter, onFilter, counts, selected, o
       refs.current[nodes[e.key === 'Home' ? 0 : nodes.length - 1].id]?.focus();
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      stopTour();
       onSelect(nodes[i].id === selected ? null : nodes[i].id);
     } else if (e.key === 'Escape') {
       clear();
@@ -123,6 +152,7 @@ export default function BlastMap({ result, filter, onFilter, counts, selected, o
     'aria-label': `${KIND[n.kind] ?? 'Item'} ${n.label}: ${STATUS[n.status]}. ${findingsForNode(n.id, findings).length} ${findingsForNode(n.id, findings).length === 1 ? 'finding' : 'findings'}.`,
     onClick: (e) => {
       e.stopPropagation();
+      stopTour();
       onSelect(selected === n.id ? null : n.id);
     },
     onKeyDown: (e) => onKey(e, i),
@@ -142,6 +172,19 @@ export default function BlastMap({ result, filter, onFilter, counts, selected, o
   return (
     <figure className="map" aria-label={`Blast map: ${nodes.length} connected items, ${flagged} flagged`} onKeyDown={(e) => e.key === 'Escape' && clear()}>
       <div className="map-stage">
+        {steps.length > 0 && (
+          <div className="tour" role="group" aria-label="Guided tour of flagged items">
+            {/* One main button that changes label (never unmounts), so keyboard focus stays put through the tour. */}
+            <button className="tour-btn tour-main" onClick={onTourMain} aria-pressed={tour && !reduced && !atEnd ? tour.playing : undefined}>
+              {!tour ? '▶ Play tour' : atEnd ? '↺ Replay' : reduced ? 'Next →' : tour.playing ? '❚❚ Pause' : '▶ Play'}
+            </button>
+            {tour && !atEnd && !reduced && (
+              <button className="tour-btn" onClick={() => setTour((t) => ({ ...t, playing: false, i: t.i + 1 }))}>Next →</button>
+            )}
+            {tour && <button className="tour-btn tour-stop" onClick={clear} aria-label="End tour (Esc)">×</button>}
+            {tour && <span className="tour-step" aria-live="polite">Step {tour.i + 1} of {tour.steps.length}</span>}
+          </div>
+        )}
         <svg viewBox={`0 0 ${W} ${H}`} onClick={clear}>
           {RINGS.slice(1).map((r, i) => (
             <ellipse key={r} cx={CX} cy={CY} rx={r * ELLIPSE} ry={r} className={`ring ring-${i + 1}`} style={{ '--d': `${i * 120}ms` }} />
@@ -149,7 +192,7 @@ export default function BlastMap({ result, filter, onFilter, counts, selected, o
           {nodes.slice(1).map((n) => (
             <line key={`l-${n.id}`} x1={CX} y1={CY} x2={n.x} y2={n.y} className={`spoke spoke-${n.status}${dim(n.id) ? ' dim' : ''}${focusSet?.has(n.id) ? ' lit' : ''}`} style={{ '--d': `${300 + n.ring * 180}ms` }} />
           ))}
-          <g className={`node node-area st-${nodes[0].status}${dim(CENTER) ? ' dim' : ''}${selected === CENTER ? ' selected' : ''}`} style={{ '--d': '150ms' }} {...nodeProps(nodes[0], 0)}>
+          <g className={`node node-area st-${nodes[0].status}${dim(CENTER) ? ' dim' : ''}${selected === CENTER ? ' selected' : ''}${tour && selected === CENTER ? ' touring' : ''}`} style={{ '--d': '150ms' }} {...nodeProps(nodes[0], 0)}>
             <ellipse cx={CX} cy={CY} rx={RINGS[1] * ELLIPSE * 0.62} ry={RINGS[1] * 0.62} />
             <text x={CX} y={CY - 8} className="area-label">{short(map.area.name, 20)}</text>
             <text x={CX} y={CY + 10} className="change-label">{result.issue.key}</text>
@@ -159,7 +202,7 @@ export default function BlastMap({ result, filter, onFilter, counts, selected, o
             // replace the SVG translate and stack every node at (0,0).
             <g key={n.id} transform={`translate(${n.x},${n.y})`} className={`node-pos${dim(n.id) ? ' dim' : ''}`}>
               {changed.has(n.id) && <circle key={`rip-${n.status}`} r="10" className={`ripple ripple-${n.status}`} />}
-              <g className={`node node-${n.kind} st-${n.status}${selected === n.id ? ' selected' : ''}`} style={{ '--d': `${420 + n.ring * 200 + j * 40}ms` }} {...nodeProps(n, j + 1)}>
+              <g className={`node node-${n.kind} st-${n.status}${selected === n.id ? ' selected' : ''}${tour && selected === n.id ? ' touring' : ''}`} style={{ '--d': `${420 + n.ring * 200 + j * 40}ms` }} {...nodeProps(n, j + 1)}>
                 <circle r="16" className="hit" />
                 <Shape kind={n.kind} />
                 <text y="24" className="node-label">{n.label}</text>
@@ -183,7 +226,7 @@ export default function BlastMap({ result, filter, onFilter, counts, selected, o
         </span>
         <span className="filters" role="group" aria-label="Filter map and findings">
           {chips.map(([id, label]) => (
-            <button key={id} className={`fchip fchip-${id}`} aria-pressed={filter === id} onClick={() => onFilter(id)}>
+            <button key={id} className={`fchip fchip-${id}`} aria-pressed={filter === id} onClick={() => { stopTour(); onFilter(id); }}>
               {id !== 'all' && <span className={`lg lg-${id}`} />}
               {label} <span className="fcount">{counts[id]}</span>
             </button>
