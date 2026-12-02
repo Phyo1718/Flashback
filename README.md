@@ -1,0 +1,78 @@
+# Precedent
+
+**A pre-release check for Jira that answers one question per change: _"What do we already know that says this
+could break, and who accepted that risk?"_**
+
+Built on Atlassian Forge for Codegeist 2026 (Apps for Software Teams). Runs on Atlassian: no egress, no remote
+backend, no external LLM.
+
+## Problem
+
+Most outages come from changes to a live system. Reviewers see the code, not the context: this area broke in
+July, its runbook is out of date, the owner isn't watching the change. That context already lives in Jira, JSM and
+Confluence, but nobody has time to dig for it, and nobody records who accepted the risk.
+
+## What it does
+
+On every Jira issue, Precedent gives a verdict, **Blocked**, **Ship with care** or **Ready**, decided by explicit
+rules rather than an opaque score. Every finding links to its evidence.
+
+| Check | Default | Looks at |
+|---|---|---|
+| Active fire | must | Open incidents in the same area right now |
+| Unfinished dependency | must | "Blocked by" links that aren't done |
+| Owner not involved | should* | Component lead isn't assignee or watcher |
+| Lessons learned | should | Postmortem lessons relevant to this change |
+| Area broke before | should | Recent incidents in the area without lessons |
+| Stale runbook | should | Runbook "Last reviewed" date too old |
+| No rollback plan | should | Description or subtasks lack a rollback |
+
+\* Escalates to must when the area has recent incident history.
+
+The **blast map** draws the search itself: concentric rings around the change (area → incidents and pages →
+people and related changes), each coloured by what the checks found. You see how deep the search went, not just
+its conclusion.
+
+**Hindsight replay** re-runs the checks on the changes that caused past incidents, using only the data that existed
+before each release, to show which incidents would have been flagged.
+
+## Architecture
+
+```
+src/engine/     pure rule engine — checkChange(ctx) → verdict + findings (no Forge imports, unit-tested)
+src/data/       gathers context over Jira / JSM / Confluence REST (asUser: viewers only see what they may see)
+src/seed/       step-wise demo seeder (each step fits the 25 s resolver limit, resumable via KVS)
+ui/             Custom UI (React + Vite): issue panel, blast map, admin page
+```
+
+One engine serves every surface. Rules decide; the UI explains.
+
+## Run it
+
+Prerequisites: Node 24, [Forge CLI](https://developer.atlassian.com/platform/forge/getting-started/), and an
+Atlassian Cloud site with Jira, JSM and Confluence where you are an admin.
+
+```bash
+npm install && npm --prefix ui install
+npm test                      # engine unit tests (node:test)
+npm run build                 # build the Custom UI
+forge register                # first time only: creates your own app id
+forge deploy -e development
+forge install                 # pick your site; repeat for Jira and Confluence
+```
+
+Then open **Jira settings → Apps → Precedent → Load demo scenario**. It creates a fictional Payments team: a Payments
+project, an incidents project with past incidents linked to their causing changes, and a Confluence space with
+runbooks and postmortems. Every demo item is labelled `precedent-demo` and marked as synthetic data.
+
+## Results (demo site)
+
+- The seeded hero change is **Blocked: 1 must-fix + 2 to review**. The search covers 3 incidents, 3 pages and the
+  owner of `checkout-api`.
+- 13 engine tests: verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay.
+
+## Data and privacy
+
+All reads and writes run as the current user, so Jira and Confluence permissions apply. App state lives in Forge
+storage on Atlassian. The seeder only ever assigns the person running it as owner; it never mentions other real
+users.
