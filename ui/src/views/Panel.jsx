@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { events, router, view } from '@forge/bridge';
+import { events, rovo, router, view } from '@forge/bridge';
 import { call } from '../api.js';
 import BlastMap from '../components/BlastMap.jsx';
 import FindingCard from '../components/FindingCard.jsx';
@@ -7,7 +7,7 @@ import SeedRunner from '../components/SeedRunner.jsx';
 import { Verdict, shippedCopy, verdictCopy } from '../components/Verdict.jsx';
 import IncidentHistory from '../components/IncidentHistory.jsx';
 import { fmtDate } from '../format.js';
-import { filterCounts, findingStatus, findingsForNode, matchesFilter, nodesForFinding } from '../mapLinks.js';
+import { askPrompt, filterCounts, findingStatus, findingsForNode, matchesFilter, nodesForFinding } from '../mapLinks.js';
 
 const n = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
@@ -21,6 +21,11 @@ export default function Panel({ context }) {
   const [filter, setFilter] = useState('all');
   const [selected, setSelected] = useState(null);
   const [hoverNode, setHoverNode] = useState(null);
+  const [rovoOn, setRovoOn] = useState(false);
+  useEffect(() => {
+    // Hide "Ask Precedent why" where Rovo isn't available (not licensed, or turned off for the site).
+    rovo.isEnabled().then(setRovoOn, () => setRovoOn(false));
+  }, []);
   const [hoverFinding, setHoverFinding] = useState(null);
   const cardRefs = useRef({});
 
@@ -91,9 +96,18 @@ export default function Panel({ context }) {
   const hidden = result.findings.length - shown.length;
   const mark = (f) => (linked ? (linked.has(f.id) ? 'linked' : 'unlinked') : '');
 
-  const selectNode = (id) => {
+  // Same findings, explained in conversation by the Precedent Rovo agent (rules decide, AI explains).
+  const onAsk = (prompt) =>
+    rovo.open({ type: 'forge', agentName: 'Precedent', agentKey: 'precedent-agent', prompt }).catch((e) => setNotice({ tone: 'error', text: `Couldn't open Rovo: ${e.message}` }));
+
+  const selectNode = (id, { tour = false } = {}) => {
     setSelected(id);
     if (!id) return;
+    if (tour) {
+      // During the tour keep the map in view; the linked findings are highlighted, not scrolled to.
+      if (!matchesFilter(findingStatus(findingsForNode(id, result.findings)[0] ?? {}), filter)) setFilter('all');
+      return;
+    }
     // Scroll to the first linked finding; switch the filter back to All if it would be hidden.
     const first = findingsForNode(id, result.findings)[0];
     if (!first) return;
@@ -128,7 +142,12 @@ export default function Panel({ context }) {
             Searched {n(s.issues, 'issue')}, {n(s.incidents, 'incident')}, {n(s.pages, 'page')} and {n(s.people, 'person', 'people')} around <strong>{result.map.area.name}</strong>
           </div>
         </div>
-        <button className="link small" onClick={() => setShowMap((v) => !v)}>{showMap ? 'Hide map' : 'Show map'}</button>
+        <div className="head-actions">
+          {rovoOn && !done && askPrompt(result) && (
+            <button className="btn btn-subtle btn-ask" onClick={() => onAsk(askPrompt(result))}>Ask Precedent why</button>
+          )}
+          <button className="link small" onClick={() => setShowMap((v) => !v)}>{showMap ? 'Hide map' : 'Show map'}</button>
+        </div>
       </header>
 
       <IncidentHistory items={result.history} />
