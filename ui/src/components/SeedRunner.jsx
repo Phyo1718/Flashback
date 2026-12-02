@@ -64,7 +64,7 @@ export default function SeedRunner({ onDone }) {
       ) : (
         <div className="actions">
           <button className="btn btn-primary" onClick={() => run(false)} disabled={running}>
-            {running ? 'Working…' : st && next > 0 ? 'Resume' : 'Load demo scenario'}
+            {running ? 'Working…' : st && (next > 0 || st.error) ? 'Resume' : 'Load demo scenario'}
           </button>
         </div>
       )}

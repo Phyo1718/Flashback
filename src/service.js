@@ -1,6 +1,6 @@
 import { gatherContext } from './data/gather.js';
 import { checkChange } from './engine/checkChange.js';
-import { getVerifiedAcks, addAck, appendLedger, getLedger } from './store.js';
+import { getVerifiedAcks, addAck, appendLedger, getLedger, clearReplayCache } from './store.js';
 import { withIntegrity } from './engine/integrity.js';
 import { applyFix, releaseIssue } from './fixes.js';
 import { jira, route } from './data/http.js';
@@ -112,6 +112,7 @@ export async function markReleased(issueKey, accountId) {
     byName: user.displayName,
     status,
   });
+  await clearReplayCache(issueKey.split('-')[0]).catch(() => {}); // the release is a new risk-trend point
   return { released: true, status, result: publicResult(await runCheck(issueKey)) };
 }
 

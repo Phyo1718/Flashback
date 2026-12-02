@@ -304,3 +304,38 @@ button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2
 .tour-step { font-size: 12px; color: var(--ds-text-subtle, #44546f); margin-right: 4px; }
 .node.touring :is(circle:not(.hit), path, rect, ellipse) { stroke: var(--ds-border-focused, #388bff); stroke-width: 3; }
 @media (prefers-reduced-motion: reduce) { .tour-btn { transition: none; } }
+
+/* Risk trend (Hindsight tab) */
+.trend { margin-bottom: 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; }
+.trend-title { margin: 0 0 4px; font-size: 14px; }
+.trend-svg { display: block; width: 100%; height: auto; margin: 8px 0 6px; overflow: visible; }
+.trend-axis { stroke: var(--border); stroke-width: 1; }
+.trend-month { font-size: 8px; fill: var(--subtlest); }
+.tb-blocked { fill: var(--must-bold); }
+.tb-care { fill: var(--should-bold); }
+.tb-ready { fill: var(--ok-bold); }
+.hatch-bg-blocked { fill: var(--must-bg); }
+.hatch-bg-care { fill: var(--should-bg); }
+.hatch-bg-ready { fill: var(--ok-bg); }
+.hatch-line { stroke-width: 2.2; }
+.hatch-line-blocked { stroke: var(--must-bold); }
+.hatch-line-care { stroke: var(--should-bold); }
+.hatch-line-ready { stroke: var(--ok-bold); }
+.tb-recon { stroke-width: 0.8; }
+.tb-recon.tb-blocked { stroke: var(--must-bold); }
+.tb-recon.tb-care { stroke: var(--should-bold); }
+.tb-recon.tb-ready { stroke: var(--ok-bold); }
+.ti-flagged { fill: var(--must); stroke: var(--surface); stroke-width: 1.5; }
+.ti-unflagged { fill: var(--surface); stroke: var(--must); stroke-width: 1.5; }
+.trend-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; padding: 0; margin: 0 0 6px; }
+.trend-legend li { display: inline-flex; align-items: center; gap: 5px; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.sw-blocked { background: var(--must-bold); }
+.sw-care { background: var(--should-bold); }
+.sw-ready { background: var(--ok-bold); }
+.sw-recon { background: repeating-linear-gradient(45deg, var(--neutral-bg) 0 2px, var(--subtlest) 2px 3.5px); border: 1px solid var(--subtlest); }
+.dot-key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--must); }
+.trend-table table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.trend-table th, .trend-table td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border); font-weight: normal; }
+.trend-table thead th { font-weight: 600; color: var(--subtle); }
+.trend-table tbody th { white-space: nowrap; }
