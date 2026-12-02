@@ -6,6 +6,7 @@ import { getConfig } from './store.js';
 import { radarChanges, radarLedger, radarReplay } from './radar.js';
 import { runAsApp, runAsUser } from './data/http.js';
 import { runbookByline, getSettings, saveSettings, areaCoverage } from './settings.js';
+import { saveLessons } from './lessons.js';
 
 // Resolver functions called from the Custom UI via @forge/bridge invoke().
 const resolver = new Resolver();
@@ -38,6 +39,7 @@ resolver.define('getCheck', safe(async (req) => publicResult(await runCheck(issu
 resolver.define('fixFinding', safe(async (req) => fixFinding(issueKeyOf(req), String(req.payload.findingId), req.context.accountId)));
 resolver.define('acknowledgeFinding', safe(async (req) => acknowledgeFinding(issueKeyOf(req), String(req.payload.findingId), req.payload.reason, req.context.accountId)));
 resolver.define('markReleased', safe(async (req) => markReleased(issueKeyOf(req), req.context.accountId)));
+resolver.define('saveLessons', safe(async (req) => saveLessons(issueKeyOf(req), req.payload?.items, req.context.accountId)));
 resolver.define('getLedger', safe(async (req) => getLedger(req.payload?.issueKey ? assertIssueKey(req.payload.issueKey) : issueKeyOf(req))));
 resolver.define('seedStatus', safe(async () => seedStatus()));
 resolver.define('seedNext', safe(async (req) => runNextStep({ restart: !!req.payload?.restart })));

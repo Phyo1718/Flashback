@@ -2,6 +2,7 @@ import { runCheck, acknowledgeFinding, assertIssueKey, publicResult } from './se
 import { replayOne } from './radar.js';
 import { jira, route, runAsApp, runAsUser } from './data/http.js';
 import { checkOut, explainOut, findFinding } from './engine/toolResult.js';
+import { lessonsMaterial, saveLessons } from './lessons.js';
 
 // Rovo agent actions = MCP tools (the same action modules are listed by rovo:agent and rovo:mcp).
 // Every tool goes through runCheck → checkChange, so the panel, Rovo and Claude Code give the same verdict.
@@ -81,4 +82,31 @@ export const acknowledgeFindingTool = tool('acknowledge-finding', async (payload
     const after = publicResult(await acknowledgeFinding(key, f.id, payload.reason, accountId, { via: 'AI assistant' }));
     return { recorded: `Accepted "${f.title}" on ${key}. Recorded in the risk ledger with your name and reason.`, ...checkOut(after) };
   });
+});
+
+export const draftLessonsTool = tool('draft-lessons', async (payload, context) => {
+  const key = issueKeyOf(payload, 'incidentKey');
+  return withAccess(payload, context, key, () => lessonsMaterial(key));
+});
+
+/**
+ * Writes a Confluence page in the caller's name, so it runs asUser only: no asApp fallback here. If the platform
+ * can't act as the user yet (consent gap), the panel on the incident is the way to save.
+ */
+export const saveLessonsTool = tool('save-lessons', async (payload, context) => {
+  const key = issueKeyOf(payload, 'incidentKey');
+  const accountId = accountIdOf(payload, context);
+  if (!accountId) return { error: 'Precedent could not identify who is approving these lessons, so nothing was saved.' };
+  runAsUser();
+  try {
+    const r = await saveLessons(key, payload.lessons, accountId, { via: 'AI assistant' });
+    return {
+      saved: `Saved ${r.items.length} lesson${r.items.length === 1 ? '' : 's'} for ${key} to "${r.page.title}", approved under your name and recorded in the ledger. The next change in ${r.area} will be checked against them.`,
+      lessons: r.items,
+      page: r.page.url ?? r.page.title,
+    };
+  } catch (e) {
+    if (needsAuth(e)) return { error: `Precedent can't write to Confluence as you from here yet. Open ${key} in Jira and save the lessons from the Precedent panel.` };
+    throw e;
+  }
 });

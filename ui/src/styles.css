@@ -339,3 +339,11 @@ button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2
 .trend-table th, .trend-table td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border); font-weight: normal; }
 .trend-table thead th { font-weight: 600; color: var(--subtle); }
 .trend-table tbody th { white-space: nowrap; }
+
+/* Lessons (incident panel, M12) */
+.lessons { margin-bottom: 16px; }
+.lessons-list li { margin-bottom: 6px; }
+.lessons-preview { margin: 0; padding-left: 20px; }
+.lessons-preview li { margin-bottom: 4px; }
+.approved-by { margin-top: 4px; }
+.ledger-lessons { background: var(--ok-bg); color: var(--ok); }

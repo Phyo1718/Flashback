@@ -24,6 +24,9 @@ const lessonsByIncident = (ctx) => {
   return map;
 };
 
+/** Latest approval among an incident's lessons (M12 learning loop), or null. */
+const approvedBy = (lessons) => lessons.map((l) => l.approvedBy).filter(Boolean).sort((a, b) => (a.at < b.at ? 1 : -1))[0] ?? null;
+
 /** #1 Area broke before — serious incident in this area recently (only incidents WITHOUT written lessons; those go to #9). */
 export function areaBrokeBefore(ctx) {
   const withLessons = lessonsByIncident(ctx);
@@ -166,7 +169,10 @@ export function lessonsLearned(ctx) {
       instance: inc.key,
       matchedOn: shared,
       title: `${inc.key} already taught us something about ${ctx.area.name}`,
-      detail: `"${inc.summary}" (${age} days ago). The postmortem says:`,
+      detail: lessons.every((l) => l.approvedBy)
+        ? `"${inc.summary}" (${age} days ago). Lessons the team approved after it:`
+        : `"${inc.summary}" (${age} days ago). The postmortem says:`,
+      ...(approvedBy(lessons) ? { approvedBy: approvedBy(lessons) } : {}),
       quotes: lessons.map((l) => l.text),
       evidence: [ref('incident', inc), ...(lessons[0].pageId ? [{ type: 'page', key: lessons[0].pageId, label: lessons[0].pageTitle, url: lessons[0].pageUrl }] : [])],
       fix: {

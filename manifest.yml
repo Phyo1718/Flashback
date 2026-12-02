@@ -47,11 +47,14 @@ modules:
         - Is this change safe to ship?
         - Why is this change blocked?
         - Would Precedent have caught OPS-12?
+        - Help me write the lessons for this incident
       actions:
         - check-change
         - explain-finding
         - replay-incident
         - acknowledge-finding
+        - draft-lessons
+        - save-lessons
   rovo:mcp:
     - key: precedent-mcp
       name: Precedent
@@ -60,6 +63,8 @@ modules:
         - explain-finding
         - replay-incident
         - acknowledge-finding
+        - draft-lessons
+        - save-lessons
   action:
     - key: check-change
       name: Check a change before release
@@ -128,6 +133,37 @@ modules:
           type: string
           required: true
           description: The user's own reason for accepting the risk, in their words (at least 5 characters).
+    - key: draft-lessons
+      name: Gather facts to draft incident lessons
+      function: rovo-draft-lessons
+      actionVerb: GET
+      description: >
+        Facts for drafting lessons after an incident: summary, description, recent comments, what Precedent flagged
+        and who accepted which risk on the causing change, and lessons already written. Saves nothing.
+      inputs:
+        incidentKey:
+          title: Incident key
+          type: string
+          required: false
+          description: The Jira key of the incident, for example OPS-21. Defaults to the current issue.
+    - key: save-lessons
+      name: Save approved incident lessons
+      function: rovo-save-lessons
+      actionVerb: UPDATE
+      description: >
+        Saves the lessons the user approved for a resolved incident to its Confluence lessons page under their name and
+        records it in the ledger. Only call after the user approved the final text.
+      inputs:
+        incidentKey:
+          title: Incident key
+          type: string
+          required: true
+          description: The Jira key of the incident, for example OPS-21.
+        lessons:
+          title: Lessons
+          type: string
+          required: true
+          description: The exact lessons the user approved, one per line (1 to 6 lines).
   jira:workflowValidator:
     - key: precedent-release-validator
       name: Precedent release check
@@ -148,6 +184,10 @@ modules:
       handler: rovo.replayIncidentTool
     - key: rovo-acknowledge
       handler: rovo.acknowledgeFindingTool
+    - key: rovo-draft-lessons
+      handler: rovo.draftLessonsTool
+    - key: rovo-save-lessons
+      handler: rovo.saveLessonsTool
 resources:
   - key: ui
     path: ui/dist

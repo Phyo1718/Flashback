@@ -6,6 +6,7 @@ import FindingCard from '../components/FindingCard.jsx';
 import SeedRunner from '../components/SeedRunner.jsx';
 import { Verdict, shippedCopy, verdictCopy } from '../components/Verdict.jsx';
 import IncidentHistory from '../components/IncidentHistory.jsx';
+import LessonsWriter from '../components/LessonsWriter.jsx';
 import { fmtDate } from '../format.js';
 import { askPrompt, filterCounts, findingStatus, findingsForNode, matchesFilter, nodesForFinding } from '../mapLinks.js';
 
@@ -70,9 +71,19 @@ export default function Panel({ context }) {
 
   if (error) return <div className="pc"><div className="notice error">Precedent couldn't check this change: {error} <button className="link" onClick={load}>Retry</button></div></div>;
   if (!result) return <Skeleton />;
+  // Same findings, explained in conversation by the Precedent Rovo agent (rules decide, AI explains).
+  const onAsk = (prompt) =>
+    rovo.open({ type: 'forge', agentName: 'Precedent', agentKey: 'precedent-agent', prompt }).catch((e) => setNotice({ tone: 'error', text: `Couldn't open Rovo: ${e.message}` }));
+
   if (result.incident) {
+    const onLessonsSaved = (r) => {
+      setResult(r.result);
+      setNotice({ tone: 'success', text: `Saved ${r.items.length} lesson${r.items.length === 1 ? '' : 's'} to “${r.page.title}”. The next change in ${r.area} will be checked against them.` });
+    };
     return (
       <div className="pc">
+        {notice && <div className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</div>}
+        {result.lessons && <LessonsWriter key={result.lessons.page?.id ?? 'new'} incidentKey={result.issueKey} lessons={result.lessons} rovoOn={rovoOn} onAsk={onAsk} onSaved={onLessonsSaved} />}
         {result.history?.length ? (
           <IncidentHistory items={result.history} />
         ) : (
@@ -95,10 +106,6 @@ export default function Panel({ context }) {
   const linked = focusIds.length ? new Set(focusIds) : null;
   const hidden = result.findings.length - shown.length;
   const mark = (f) => (linked ? (linked.has(f.id) ? 'linked' : 'unlinked') : '');
-
-  // Same findings, explained in conversation by the Precedent Rovo agent (rules decide, AI explains).
-  const onAsk = (prompt) =>
-    rovo.open({ type: 'forge', agentName: 'Precedent', agentKey: 'precedent-agent', prompt }).catch((e) => setNotice({ tone: 'error', text: `Couldn't open Rovo: ${e.message}` }));
 
   const selectNode = (id, { tour = false } = {}) => {
     setSelected(id);
