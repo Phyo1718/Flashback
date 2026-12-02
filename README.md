@@ -48,6 +48,16 @@ caused past incidents, using only the data that existed before each release, and
 flagged, with the quoted lessons, or an honest reason for a miss. Only checks based on what the team already knew
 count, not generic hygiene.
 
+**Rovo agent and MCP tools.** The same four actions power a Rovo agent ("Precedent" in Rovo chat) and an MCP server
+for external AI clients such as Claude Code: `check-change`, `explain-finding`, `replay-incident` and
+`acknowledge-finding`. They all call the same engine, so the panel, Rovo and Claude Code give the same verdict. The AI
+only explains: it cannot add, drop or soften findings, and accepting a risk needs the user's own reason and is recorded
+under their name ("via AI assistant"). Tools run as the user; if an external client's call can't (a known Preview
+consent gap), Precedent falls back to app access only after Jira confirms the caller may browse that issue.
+
+Connect Claude Code: an admin enables "Expose tools to MCP-compatible apps" for the app in Atlassian Administration →
+Connected apps, then `claude mcp add --transport http precedent https://mcp.atlassian.com/forge/<appId>` and `/mcp`.
+
 ## Architecture
 
 ```
@@ -85,12 +95,13 @@ ledger entries are cleared, and the Confluence space is reused. Tip for a clean 
 
 - The seeded hero change is **Blocked: 1 must-fix + 2 to review**. The search covers 3 incidents, 3 pages and the
   owner of `checkout-api`.
+- **Same verdict in three places** for the hero change: issue panel, Rovo chat, and Claude Code via MCP.
 - **Hindsight: 4 of 5** incident-causing changes would have been flagged. The miss is the first incident in
   `checkout-api`: there was nothing earlier to learn from.
 - Full loop verified on the demo site: Blocked → fix → fix → acknowledge → Ready → released, and the follow-up
   incident shows the recorded history.
-- 27 tests: verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
-  backlink, release gate, map ↔ finding links, post-release wording, reset scope, Radar ordering and ledger scope.
+- 30 tests: verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
+  backlink, release gate, map ↔ finding links, post-release wording, reset scope, Radar ordering and ledger scope, AI tool output.
 
 ## Data and privacy
 

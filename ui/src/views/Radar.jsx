@@ -99,7 +99,8 @@ function Ledger({ state }) {
               </span>
               {e.reason && <span className="small">“{e.reason}”</span>}
               <span className="muted small">
-                {e.byName ?? 'Unknown'} · {fmtDate(e.at)}
+                {e.byName ?? 'Unknown'}
+                {e.via ? ` via ${e.via}` : ''} · {fmtDate(e.at)}
               </span>
             </span>
           </li>

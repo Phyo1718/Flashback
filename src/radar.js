@@ -33,17 +33,34 @@ async function releasedAtOf(key) {
   return res.properties?.[SYNTH]?.releasedAt ?? res.fields?.resolutiondate ?? null;
 }
 
-/** Incidents whose cause (issue link or labelled synthetic property) is a change in this project. */
+/** Changes an incident was caused by: "caus…" issue links plus the labelled synthetic property. */
+function causesOf(issue) {
+  const linked = (issue.fields?.issuelinks ?? []).filter((l) => /caus/i.test(l.type?.name ?? '')).map((l) => (l.inwardIssue ?? l.outwardIssue)?.key);
+  return [...new Set([...linked, ...(issue.properties?.[SYNTH]?.causedBy ?? [])])].filter(Boolean);
+}
+
+/** Incidents whose cause is a change in this project. */
 async function causedIncidents(projectKey) {
   const { incidentJql } = await getConfig();
   const issues = await searchJql(`(${incidentJql || 'labels = incident'}) ORDER BY created ASC`, ['summary', 'issuelinks'], [SYNTH], 100);
   const out = [];
   for (const i of issues) {
-    const linked = (i.fields.issuelinks ?? []).filter((l) => /caus/i.test(l.type?.name ?? '')).map((l) => (l.inwardIssue ?? l.outwardIssue)?.key);
-    const causes = [...new Set([...linked, ...(i.properties?.[SYNTH]?.causedBy ?? [])])].filter((k) => k?.startsWith(`${projectKey}-`));
+    const causes = causesOf(i).filter((k) => k.startsWith(`${projectKey}-`));
     if (causes.length) out.push({ incidentKey: i.key, changeKey: causes[0] });
   }
   return out;
+}
+
+/** Hindsight for one incident (Rovo / MCP): would Precedent have flagged the change that caused it? */
+export async function replayOne(incidentKey) {
+  const issue = await jira.get(route`/rest/api/3/issue/${incidentKey}?fields=summary,issuelinks&properties=${SYNTH}`);
+  const changeKey = causesOf(issue)[0];
+  if (!changeKey) return { incidentKey, error: `${incidentKey} is not linked to the change that caused it ("is caused by"), so there is nothing to replay.` };
+  const [ctx, releasedAt] = await Promise.all([gatherContext(changeKey), releasedAtOf(changeKey)]);
+  const incident = ctx.incidents.find((i) => i.key === incidentKey);
+  if (!ctx.area || !incident) return { incidentKey, changeKey, error: 'The incident and the change that caused it are not in the same area, so the replay has nothing to compare.' };
+  if (!releasedAt) return { incidentKey, changeKey, error: `${changeKey} has no release date.` };
+  return replayRow(replayIncident(ctx, incident, releasedAt));
 }
 
 /** Hindsight: for each incident caused by a change here, would Precedent have flagged that change when it shipped? */

@@ -60,7 +60,8 @@ export const publicResult = ({ _ctx, ...rest }) => rest;
 
 async function me(accountId) {
   try {
-    const u = await jira.get(route`/rest/api/3/myself`);
+    // by accountId, not /myself: AI callers may run asApp (see rovo.js), where /myself would be the app
+    const u = accountId ? await jira.get(route`/rest/api/3/user?accountId=${accountId}`) : await jira.get(route`/rest/api/3/myself`);
     return { accountId: u.accountId, displayName: u.displayName };
   } catch {
     return { accountId, displayName: 'Unknown user' };
@@ -78,7 +79,7 @@ export async function fixFinding(issueKey, findingId, accountId) {
   return publicResult(await runCheck(issueKey));
 }
 
-export async function acknowledgeFinding(issueKey, findingId, reason, accountId) {
+export async function acknowledgeFinding(issueKey, findingId, reason, accountId, { via = null } = {}) {
   const text = String(reason ?? '').trim();
   if (text.length < 5) throw new Error('Please give a reason (at least 5 characters). It is recorded in the risk ledger.');
   if (text.length > 500) throw new Error('Reason is too long (max 500 characters).');
@@ -87,7 +88,7 @@ export async function acknowledgeFinding(issueKey, findingId, reason, accountId)
   if (!finding) throw new Error('That finding no longer applies. Refresh to see the current state.');
   if (!finding.canAcknowledge) throw new Error('Must-fix findings cannot be acknowledged. Fix them, or ask an admin to change the check level.');
   const user = await me(accountId);
-  await addAck(issueKey, findingId, { by: user.accountId, byName: user.displayName, at: new Date().toISOString(), reason: text, title: finding.title, level: finding.level, quotes: finding.quotes ?? null });
+  await addAck(issueKey, findingId, { by: user.accountId, byName: user.displayName, at: new Date().toISOString(), reason: text, title: finding.title, level: finding.level, quotes: finding.quotes ?? null, ...(via ? { via } : {}) });
   return publicResult(await runCheck(issueKey));
 }
 

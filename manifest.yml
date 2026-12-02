@@ -19,6 +19,96 @@ modules:
         function: resolver
       title: Release Radar
       icon: resource:icons;precedent.svg
+  rovo:agent:
+    - key: precedent-agent
+      name: Precedent
+      description: Explains whether a Jira change is safe to ship, using what the team already knows (past incidents, postmortems, runbooks), and records accepted risks.
+      prompt: resource:rovo;prompt.txt
+      conversationStarters:
+        - Is this change safe to ship?
+        - Why is this change blocked?
+        - Would Precedent have caught OPS-12?
+      actions:
+        - check-change
+        - explain-finding
+        - replay-incident
+        - acknowledge-finding
+  rovo:mcp:
+    - key: precedent-mcp
+      name: Precedent
+      tools:
+        - check-change
+        - explain-finding
+        - replay-incident
+        - acknowledge-finding
+  action:
+    - key: check-change
+      name: Check a change before release
+      function: rovo-check
+      actionVerb: GET
+      description: >
+        Pre-release check for a Jira change: verdict (Blocked, Ship with care, Ready to ship), headline, and each
+        finding with evidence (past incidents, postmortem lessons, runbooks, owners) plus accepted risks and who accepted them.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The Jira issue key of the change, for example PAY-62. Defaults to the current issue.
+    - key: explain-finding
+      name: Explain a Precedent finding
+      function: rovo-explain
+      actionVerb: GET
+      description: >
+        Explains a Precedent finding on a Jira change in full: evidence links, quoted lessons, the fix, whether the
+        risk can be accepted, and what clears it. Without a finding, explains all of them.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The Jira issue key of the change, for example PAY-62. Defaults to the current issue.
+        finding:
+          title: Finding
+          type: string
+          required: false
+          description: Which finding, by its number in the list (1, 2, ...), its id, or words from its title.
+    - key: replay-incident
+      name: Replay an incident (Hindsight)
+      function: rovo-replay
+      actionVerb: GET
+      description: >
+        Hindsight replay for a past incident: re-checks the change that caused it using only what was known when it
+        shipped; says whether Precedent would have flagged it and why, or why it was missed.
+      inputs:
+        incidentKey:
+          title: Incident key
+          type: string
+          required: true
+          description: The Jira key of the incident, for example OPS-12.
+    - key: acknowledge-finding
+      name: Accept a risk on a change
+      function: rovo-acknowledge
+      actionVerb: UPDATE
+      description: >
+        Records the user's accepted risk for one review-level finding, with their own written reason, in the risk
+        ledger. Must-fix cannot be accepted. Only call after the user explicitly asked and gave the reason.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the change, for example PAY-62.
+        finding:
+          title: Finding
+          type: string
+          required: true
+          description: Which finding, by its number in the list, its id, or words from its title.
+        reason:
+          title: Reason
+          type: string
+          required: true
+          description: The user's own reason for accepting the risk, in their words (at least 5 characters).
   jira:workflowValidator:
     - key: precedent-release-validator
       name: Precedent release check
@@ -29,11 +119,21 @@ modules:
       handler: index.handler
     - key: validator
       handler: index.validateRelease
+    - key: rovo-check
+      handler: rovo.checkChangeTool
+    - key: rovo-explain
+      handler: rovo.explainFindingTool
+    - key: rovo-replay
+      handler: rovo.replayIncidentTool
+    - key: rovo-acknowledge
+      handler: rovo.acknowledgeFindingTool
 resources:
   - key: ui
     path: ui/dist
   - key: icons
     path: icons
+  - key: rovo
+    path: rovo
 permissions:
   scopes:
     - read:jira-work
