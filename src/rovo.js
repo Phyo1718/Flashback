@@ -1,0 +1,84 @@
+import { runCheck, acknowledgeFinding, assertIssueKey, publicResult } from './service.js';
+import { replayOne } from './radar.js';
+import { jira, route, runAsApp, runAsUser } from './data/http.js';
+import { checkOut, explainOut, findFinding } from './engine/toolResult.js';
+
+// Rovo agent actions = MCP tools (the same action modules are listed by rovo:agent and rovo:mcp).
+// Every tool goes through runCheck → checkChange, so the panel, Rovo and Claude Code give the same verdict.
+//
+// Access: tools run asUser, so Jira/Confluence permissions apply to whoever asks. Known Preview issue: calls from
+// external MCP clients can fail asUser until the user has consented to the app. Then we fall back to asApp, but only
+// after Jira confirms that the calling account (from the platform context, never from tool input) can browse the issue.
+
+const accountIdOf = (payload, context) =>
+  context?.principal?.accountId ?? context?.accountId ?? payload?.context?.principal?.accountId ?? payload?.context?.accountId ?? null;
+
+const issueKeyOf = (payload, name = 'issueKey') => assertIssueKey(payload?.[name] || payload?.context?.jira?.issueKey);
+
+const needsAuth = (e) => e?.status === 401 || /NEEDS_AUTHENTICATION|Authentication Required/i.test(e?.message ?? '');
+
+async function canBrowse(accountId, issueKey) {
+  const issue = await jira.get(route`/rest/api/3/issue/${issueKey}?fields=project`);
+  const res = await jira.post(route`/rest/api/3/permissions/check`, {
+    accountId,
+    projectPermissions: [{ permissions: ['BROWSE_PROJECTS'], issues: [Number(issue.id)] }],
+  });
+  return (res.projectPermissions ?? []).some((p) => p.permission === 'BROWSE_PROJECTS' && (p.issues ?? []).map(String).includes(String(issue.id)));
+}
+
+/** Run fn asUser; on the consent gap, retry asApp gated by an explicit permission check for the caller. */
+async function withAccess(payload, context, issueKey, fn) {
+  runAsUser();
+  try {
+    return await fn();
+  } catch (e) {
+    if (!needsAuth(e)) throw e;
+    const accountId = accountIdOf(payload, context);
+    if (!accountId) return { error: 'Precedent could not identify who is asking, so it will not read this issue on their behalf.' };
+    runAsApp();
+    if (!(await canBrowse(accountId, issueKey))) return { error: `You don't have permission to see ${issueKey}.` };
+    console.log('rovo tool: asUser unavailable, used asApp after permission check');
+    return await fn();
+  } finally {
+    runAsUser();
+  }
+}
+
+/** Never throw at the agent: return a readable error object instead. */
+const tool = (name, fn) => async (payload, context) => {
+  try {
+    console.log(`rovo tool ${name}`, { inputs: Object.keys(payload ?? {}), hasAccount: !!accountIdOf(payload, context) });
+    return await fn(payload ?? {}, context);
+  } catch (e) {
+    console.error(`rovo tool ${name} failed`, e);
+    return { error: e.message ?? String(e) };
+  }
+};
+
+export const checkChangeTool = tool('check-change', async (payload, context) => {
+  const key = issueKeyOf(payload);
+  return withAccess(payload, context, key, async () => checkOut(await runCheck(key)));
+});
+
+export const explainFindingTool = tool('explain-finding', async (payload, context) => {
+  const key = issueKeyOf(payload);
+  return withAccess(payload, context, key, async () => explainOut(await runCheck(key), payload.finding));
+});
+
+export const replayIncidentTool = tool('replay-incident', async (payload, context) => {
+  const key = issueKeyOf(payload, 'incidentKey');
+  return withAccess(payload, context, key, () => replayOne(key));
+});
+
+export const acknowledgeFindingTool = tool('acknowledge-finding', async (payload, context) => {
+  const key = issueKeyOf(payload);
+  const accountId = accountIdOf(payload, context);
+  if (!accountId) return { error: 'Precedent could not identify who is accepting this risk, so nothing was recorded.' };
+  return withAccess(payload, context, key, async () => {
+    const before = await runCheck(key);
+    const f = findFinding(before.findings ?? [], payload.finding);
+    if (!f) return { error: `No finding matches "${payload.finding}" on ${key}.` };
+    const after = publicResult(await acknowledgeFinding(key, f.id, payload.reason, accountId, { via: 'AI assistant' }));
+    return { recorded: `Accepted "${f.title}" on ${key}. Recorded in the risk ledger with your name and reason.`, ...checkOut(after) };
+  });
+});
