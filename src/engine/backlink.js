@@ -9,6 +9,8 @@ export function causingChangeKeys(links = []) {
   return [...new Set(links.filter((l) => l.key && CAUSE_RE.test(`${l.relation ?? ''} ${l.type ?? ''}`)).map((l) => l.key))];
 }
 
+const tag = (integrity) => (integrity && integrity !== 'ok' && integrity !== 'off' ? { integrity } : {});
+
 /**
  * Summarise one change's ledger for the incident view, oldest first.
  * Returns null when Precedent never recorded anything on that change (nothing to say).
@@ -23,9 +25,10 @@ export function summariseLedger(changeKey, entries = [], summary = null) {
     key: changeKey,
     summary,
     firstCheckedAt: sorted[0].at,
-    accepted: acks.map(({ title, level, reason, byName, at }) => ({ title, level, reason, byName, at })),
-    fixed: fixes.map(({ title, detail, byName, at }) => ({ title, detail, byName, at })),
-    release: release ? { at: release.at, byName: release.byName, verdict: release.verdict } : null,
+    accepted: acks.map(({ title, level, reason, byName, at, integrity }) => ({ title, level, reason, byName, at, ...tag(integrity) })),
+    fixed: fixes.map(({ title, detail, byName, at, integrity }) => ({ title, detail, byName, at, ...tag(integrity) })),
+    release: release ? { at: release.at, byName: release.byName, verdict: release.verdict, ...tag(release.integrity) } : null,
+    tampered: sorted.some((e) => e.integrity === 'tampered'),
   };
 }
 

@@ -1,6 +1,8 @@
 import { kvs } from '@forge/kvs';
 import { DEFAULT_CONFIG } from './engine/checkChange.js';
 import { LEDGER_PROP, ACKS_PROP, appendEntry, ledgerEntries } from './engine/ledger.js';
+import { signAck, signEntry, sealLedger, verifyLedger, verifyAcks } from './engine/integrity.js';
+import { ledgerHmac } from './integrityKey.js';
 import { jira, jiraApp, route } from './data/http.js';
 
 // Shared state lives in Jira, not Forge KVS: KVS is per installation, and Precedent runs under both the Jira
@@ -11,6 +13,7 @@ import { jira, jiraApp, route } from './data/http.js';
 //   issue property      precedent.ledger      -> { lastAt, lastTs, dropped, entries[] } (ack / fix / release), lastTs indexed for JQL
 // Writes go asApp (a viewer may accept a risk without edit rights; access was checked by runCheck asUser first).
 // Reads keep the invocation's identity, so users only see ledgers of issues they can browse.
+// M9: everything written is HMAC-signed (engine/integrity.js); reads verify, so edits made outside Precedent show.
 // KVS keeps Jira-only state: seed progress and the Release Radar replay cache.
 
 const CONFIG_PROP = 'precedent-config';
@@ -48,9 +51,12 @@ async function readIssueProp(issueKey, prop, client = jira) {
 
 export const getAcks = async (issueKey) => (await readIssueProp(issueKey, ACKS_PROP)) ?? {};
 
+/** Acks split into those the verdict may trust and those it must ignore (edited, forged, copied or unsigned). */
+export const getVerifiedAcks = async (issueKey) => verifyAcks(ledgerHmac(), issueKey, await getAcks(issueKey));
+
 export async function addAck(issueKey, findingId, entry) {
   const acks = (await readIssueProp(issueKey, ACKS_PROP, jiraApp)) ?? {};
-  acks[findingId] = entry;
+  acks[findingId] = signAck(ledgerHmac(), issueKey, findingId, entry);
   await jiraApp.put(route`/rest/api/3/issue/${issueKey}/properties/${ACKS_PROP}`, acks);
   await appendLedger(issueKey, { kind: 'ack', findingId, ...entry });
 }
@@ -58,11 +64,21 @@ export async function addAck(issueKey, findingId, entry) {
 export async function appendLedger(issueKey, entry) {
   const at = entry.at ?? new Date().toISOString();
   const doc = await readIssueProp(issueKey, LEDGER_PROP, jiraApp);
-  await jiraApp.put(route`/rest/api/3/issue/${issueKey}/properties/${LEDGER_PROP}`, appendEntry(doc, { ...entry, at }));
+  const hmac = ledgerHmac();
+  const next = sealLedger(hmac, issueKey, appendEntry(doc, signEntry(hmac, issueKey, doc, { ...entry, at })));
+  await jiraApp.put(route`/rest/api/3/issue/${issueKey}/properties/${LEDGER_PROP}`, next);
 }
 
-/** One issue's ledger, newest first. */
-export const getLedger = async (issueKey) => ledgerEntries(issueKey, await readIssueProp(issueKey, LEDGER_PROP));
+/** Verify a stored ledger document; entries come back newest first, each with `integrity`. */
+export function verifiedLedger(issueKey, doc) {
+  const v = verifyLedger(ledgerHmac(), issueKey, doc);
+  // Entries cut from the end leave no row to flag, so the seal failure becomes a row of its own.
+  const marker = v.note ? [{ kind: 'integrity', title: v.note, at: doc?.lastAt ?? new Date(0).toISOString(), integrity: 'tampered', integrityNote: v.note }] : [];
+  return { ...v, entries: ledgerEntries(issueKey, { entries: [...v.entries, ...marker] }) };
+}
+
+/** One issue's ledger, newest first, each entry tagged with its integrity status. */
+export const getLedger = async (issueKey) => verifiedLedger(issueKey, await readIssueProp(issueKey, LEDGER_PROP)).entries;
 
 /** Remove an issue's acknowledgements and ledger (used only when resetting the demo). */
 export async function clearIssueData(issueKey) {

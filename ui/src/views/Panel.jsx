@@ -148,6 +148,8 @@ export default function Panel({ context }) {
 
       {notice && <div className={`notice ${notice.tone}`}>{notice.text}</div>}
 
+      <IntegrityBanner integrity={result.integrity} />
+
       <section className="findings">
         {open.map((f) => (
           <FindingCard
@@ -207,6 +209,25 @@ export default function Panel({ context }) {
         )}
         <span className="muted small foot-note">Every fix and accepted risk is recorded with a name and a reason.</span>
       </footer>
+    </div>
+  );
+}
+
+/** Stored acceptances that failed signature checks were left out of the verdict: say so, loudly. */
+function IntegrityBanner({ integrity }) {
+  if (integrity?.status === 'off') return <p className="muted small">Integrity checks are off: the ledger key isn't configured, so accepted risks aren't verified.</p>;
+  if (!integrity?.ignored?.length) return null;
+  const n = integrity.ignored.length;
+  return (
+    <div className="notice error integrity-banner" role="alert">
+      <strong>{n} accepted risk{n > 1 ? 's were' : ' was'} changed outside Precedent.</strong> The verdict ignores {n > 1 ? 'them' : 'it'}.
+      <ul className="integrity-list">
+        {integrity.ignored.map((x) => (
+          <li key={x.findingId}>
+            “{x.title ?? x.findingId}”{x.byName ? `, claimed by ${x.byName}` : ''}: {x.status === 'unsigned' ? 'no Precedent signature' : 'edited after it was signed'}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

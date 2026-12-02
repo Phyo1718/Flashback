@@ -1,6 +1,7 @@
 import { gatherContext } from './data/gather.js';
 import { checkChange } from './engine/checkChange.js';
-import { getAcks, addAck, appendLedger, getLedger } from './store.js';
+import { getVerifiedAcks, addAck, appendLedger, getLedger } from './store.js';
+import { withIntegrity } from './engine/integrity.js';
 import { applyFix, releaseIssue } from './fixes.js';
 import { jira, route } from './data/http.js';
 import { causingChangeKeys, summariseLedger, isIncident } from './engine/backlink.js';
@@ -45,7 +46,9 @@ export async function runCheck(issueKey) {
   if (!ctx.area) {
     return { issueKey, noArea: true, history, issue: { key: ctx.issue.key, summary: ctx.issue.summary, status: ctx.issue.status }, verdict: 'ready', findings: [], searched: ctx.searched };
   }
-  const result = checkChange(ctx, await getAcks(issueKey));
+  // Only acks with a valid signature reach the verdict; the rest are shown as ignored, never silently dropped.
+  const acks = await getVerifiedAcks(issueKey);
+  const result = withIntegrity(checkChange(ctx, acks.trusted), acks);
   return {
     issueKey,
     history,

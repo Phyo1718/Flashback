@@ -1,8 +1,8 @@
 import { runCheck } from './service.js';
 import { gatherContext, searchJql, jqlQuote, SYNTH } from './data/gather.js';
 import { jira, route } from './data/http.js';
-import { getConfig, getReplayCache, setReplayCache } from './store.js';
-import { LEDGER_PROP, ledgerEntries } from './engine/ledger.js';
+import { getConfig, getReplayCache, setReplayCache, verifiedLedger } from './store.js';
+import { LEDGER_PROP } from './engine/ledger.js';
 import { replayIncident, summariseReplays } from './engine/replay.js';
 import { byRisk, changeRow, ledgerForProject, replayRow } from './engine/radar.js';
 
@@ -28,7 +28,7 @@ export async function radarChanges(projectKey) {
 export async function radarLedger(projectKey) {
   const jql = `project = ${jqlQuote(projectKey)} AND precedentLedgerTs > 0 ORDER BY updated DESC`;
   const issues = await searchJql(jql, ['summary'], [LEDGER_PROP], 100);
-  const entries = issues.flatMap((i) => ledgerEntries(i.key, i.properties?.[LEDGER_PROP])).sort((a, b) => (a.at < b.at ? 1 : -1));
+  const entries = issues.flatMap((i) => verifiedLedger(i.key, i.properties?.[LEDGER_PROP]).entries).sort((a, b) => (a.at < b.at ? 1 : -1));
   return ledgerForProject(entries, projectKey).slice(0, 200);
 }
 

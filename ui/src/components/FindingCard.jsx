@@ -43,6 +43,7 @@ const FindingCard = forwardRef(function FindingCard({ finding: f, mark = '', onH
           ))}
         </ul>
       )}
+      {f.ackIgnored && <p className="small integrity-note" role="note">⚠ {f.ackIgnored.note}</p>}
       {f.escalatedBy && <p className="muted small">Raised to must-fix because this area has recent incident history.</p>}
       {f.evidence?.length > 0 && (
         <div className="evidence">

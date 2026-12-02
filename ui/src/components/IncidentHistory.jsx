@@ -32,6 +32,7 @@ export default function IncidentHistory({ items }) {
               <li key={`a${i}`} className="tl-accepted">
                 <span className="tl-date">{fmtDate(a.at)}</span>
                 <strong>{a.byName}</strong> accepted the risk “{a.title}”: <q>{a.reason}</q>
+                {a.integrity === 'tampered' && <span className="small integrity-tampered"> ⚠ changed outside Precedent</span>}
               </li>
             ))}
             {h.release && (
