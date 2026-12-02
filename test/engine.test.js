@@ -52,6 +52,17 @@ test('active fire blocks; unfinished dependency blocks', () => {
   assert.ok(r.findings.some((f) => f.checkId === 'unfinished-dependency' && f.level === 'must'));
 });
 
+test('active fire on a shipped change: post-release wording, names the incident it caused', () => {
+  const fire = [{ key: 'OPS-20', summary: 'Checkout 500s', serious: true, resolved: false, occurredAt: NOW }];
+  const pre = checkChange(pay142({ incidents: fire })).findings.find((f) => f.checkId === 'active-fire');
+  assert.match(pre.detail, /Hold until resolved/);
+  const done = pay142({ incidents: fire, issue: { statusCategory: 'done', links: [{ key: 'OPS-20', relation: 'causes', statusCategory: 'new' }] } });
+  const post = checkChange(done).findings.find((f) => f.checkId === 'active-fire');
+  assert.match(post.title, /after release/);
+  assert.match(post.detail, /caused by this release/);
+  assert.doesNotMatch(post.detail, /Hold until resolved/);
+});
+
 test('area-broke-before only for incidents without lessons, in window, not already linked', () => {
   const ctx = pay142({ incidents: [{ key: 'OPS-15', summary: 'Refund timeout', serious: true, resolved: true, occurredAt: '2026-11-20T00:00:00.000Z' }] });
   let r = checkChange(ctx);

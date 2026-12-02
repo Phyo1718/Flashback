@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { forwardRef, useState } from 'react';
 import { router } from '@forge/bridge';
 
 const LEVEL = { must: 'Must fix', should: 'Review' };
@@ -11,19 +11,26 @@ function Evidence({ e }) {
   const clickable = e.type === 'incident' || e.type === 'issue' || e.url;
   return clickable ? (
     <button className="chip chip-link" onClick={open} title={e.label}>
-      {e.type === 'page' ? '📄 ' : ''}{e.type === 'page' ? e.label : e.key}
+      {e.type === 'page' ? e.label : e.key}
     </button>
   ) : (
     <span className="chip">{e.label}</span>
   );
 }
 
-export default function FindingCard({ finding: f, busy, onFix, onAck }) {
+const FindingCard = forwardRef(function FindingCard({ finding: f, mark = '', onHover, busy, onFix, onAck }, ref) {
   const [acking, setAcking] = useState(false);
   const [reason, setReason] = useState('');
 
   return (
-    <article className={`finding finding-${f.level}`}>
+    <article
+      ref={ref}
+      className={`finding finding-${f.level} ${mark}`}
+      onMouseEnter={() => onHover?.(f)}
+      onMouseLeave={() => onHover?.(null)}
+      onFocus={() => onHover?.(f)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && onHover?.(null)}
+    >
       <div className="finding-top">
         <span className={`level level-${f.level}`}>{LEVEL[f.level]}</span>
         <h4 className="finding-title">{f.title}</h4>
@@ -69,7 +76,7 @@ export default function FindingCard({ finding: f, busy, onFix, onAck }) {
           )}
           {f.canAcknowledge && (
             <button className="btn btn-subtle" onClick={() => setAcking(true)} disabled={busy}>
-              Acknowledge…
+              Accept risk…
             </button>
           )}
           {!f.fix && !f.canAcknowledge && <span className="muted small">Resolve the linked item to clear this.</span>}
@@ -77,4 +84,6 @@ export default function FindingCard({ finding: f, busy, onFix, onAck }) {
       )}
     </article>
   );
-}
+});
+
+export default FindingCard;
