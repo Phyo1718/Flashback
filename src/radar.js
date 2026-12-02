@@ -9,6 +9,7 @@ import { asOf } from './engine/context.js';
 import { checkChange } from './engine/checkChange.js';
 import { buildTrend, lastRelease } from './engine/trend.js';
 import { evaluate, acceptedOutcomes, releaseDateOf, OUTCOME_DAYS } from './engine/eval.js';
+import { NOT_STALE_JQL } from './engine/labels.js';
 
 // Release Radar (project page): every open change by risk, the project's ledger, and Hindsight replay.
 // All of it goes through the same runCheck/checkChange as the issue panel.
@@ -17,7 +18,7 @@ const MAX_CHANGES = 15; // ~6–8 REST calls per check, run in parallel: stays w
 const MAX_SHIPS = 25; // risk trend: most recently resolved changes; recorded ones cost no extra calls
 
 export async function radarChanges(projectKey) {
-  const jql = `project = ${jqlQuote(projectKey)} AND statusCategory != Done AND issuetype not in subTaskIssueTypes() AND (labels is EMPTY OR labels != "precedent-stale") ORDER BY updated DESC`;
+  const jql = `project = ${jqlQuote(projectKey)} AND statusCategory != Done AND issuetype not in subTaskIssueTypes() AND ${NOT_STALE_JQL} ORDER BY updated DESC`;
   const issues = await searchJql(jql, ['summary'], [], MAX_CHANGES);
   const cache = new Map(); // shared area lookups across the batch
   const rows = await Promise.all(
@@ -97,7 +98,7 @@ async function causedIncidents(projectKey) {
   return out;
 }
 
-/** Hindsight for one incident (Rovo / MCP): would Precedent have flagged the change that caused it? */
+/** Hindsight for one incident (Rovo / MCP): would Flashback have flagged the change that caused it? */
 export async function replayOne(incidentKey) {
   const issue = await jira.get(route`/rest/api/3/issue/${incidentKey}?fields=summary,issuelinks&properties=${SYNTH}`);
   const changeKey = causesOf(issue)[0];
@@ -116,7 +117,7 @@ export async function replayOne(incidentKey) {
  * because release entries from before M13 don't store findings.
  */
 async function shippedPoints(projectKey, ctxOf) {
-  const jql = `project = ${jqlQuote(projectKey)} AND statusCategory = Done AND issuetype not in subTaskIssueTypes() AND (labels is EMPTY OR labels != "precedent-stale") ORDER BY resolutiondate DESC`;
+  const jql = `project = ${jqlQuote(projectKey)} AND statusCategory = Done AND issuetype not in subTaskIssueTypes() AND ${NOT_STALE_JQL} ORDER BY resolutiondate DESC`;
   const issues = await searchJql(jql, ['summary', 'resolutiondate'], [SYNTH, LEDGER_PROP], MAX_SHIPS);
   const points = await Promise.all(
     issues.map(async (i) => {
@@ -145,7 +146,7 @@ async function shippedPoints(projectKey, ctxOf) {
   return points.filter(Boolean);
 }
 
-/** Hindsight: for each incident caused by a change here, would Precedent have flagged that change when it shipped? */
+/** Hindsight: for each incident caused by a change here, would Flashback have flagged that change when it shipped? */
 export async function radarReplay(projectKey, { refresh = false } = {}) {
   if (!refresh) {
     const cached = await getReplayCache(projectKey);

@@ -4,7 +4,7 @@ import { call } from '../api.js';
 import { fmtDate } from '../format.js';
 
 // Learning loop (M12) on a resolved incident: write (or have Rovo draft) the lessons, review, then save under your
-// name. Precedent quotes them on every new change in the area. Works without Rovo: the textarea is the whole flow.
+// name. Flashback quotes them on every new change in the area. Works without Rovo: the textarea is the whole flow.
 
 const BULLET = /^\s*(?:[-*•‣–]|\d{1,2}[.)]|\[\s?[x ]?\s?\])\s*/i;
 const toItems = (text) => [...new Set(text.split(/\r?\n/).map((l) => l.replace(BULLET, '').replace(/\s+/g, ' ').trim()).filter(Boolean))];
@@ -43,7 +43,7 @@ export default function LessonsWriter({ incidentKey, lessons, rovoOn, onAsk, onS
             <li key={l.text}>
               “{l.text}”
               <span className="muted small block">
-                {l.approvedBy ? `Approved by ${l.approvedBy.byName} in Precedent · ${fmtDate(l.approvedBy.at)}` : l.pageTitle}
+                {l.approvedBy ? `Approved by ${l.approvedBy.byName} in Flashback · ${fmtDate(l.approvedBy.at)}` : l.pageTitle}
               </span>
             </li>
           ))}
@@ -60,7 +60,7 @@ export default function LessonsWriter({ incidentKey, lessons, rovoOn, onAsk, onS
         <div className="actions">
           <button className="btn btn-primary" onClick={() => setStage('edit')}>{page ? 'Edit the lessons' : 'Write the lessons'}</button>
           {rovoOn && (
-            <button className="btn btn-subtle" onClick={() => onAsk(`Help me write the lessons for ${incidentKey}`)}>Draft with Precedent in Rovo</button>
+            <button className="btn btn-subtle" onClick={() => onAsk(`Help me write the lessons for ${incidentKey}`)}>Draft with Flashback in Rovo</button>
           )}
           {page?.url && (
             <button className="link small" onClick={() => router.open(page.url)}>Open “{page.title}”</button>
@@ -81,7 +81,7 @@ export default function LessonsWriter({ incidentKey, lessons, rovoOn, onAsk, onS
       ) : (
         <div className="ack-form" role="group" aria-label="Confirm lessons">
           <p className="small">
-            Save {items.length === 1 ? 'this lesson' : `these ${items.length} lessons`} to Confluence under your name? Precedent will quote {items.length === 1 ? 'it' : 'them'} on every new change in <strong>{area}</strong>, and records that you approved {items.length === 1 ? 'it' : 'them'}.
+            Save {items.length === 1 ? 'this lesson' : `these ${items.length} lessons`} to Confluence under your name? Flashback will quote {items.length === 1 ? 'it' : 'them'} on every new change in <strong>{area}</strong>, and records that you approved {items.length === 1 ? 'it' : 'them'}.
           </p>
           <ol className="lessons-preview">
             {items.map((t) => (

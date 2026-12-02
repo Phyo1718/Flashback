@@ -21,7 +21,7 @@ export default function Byline() {
     return (
       <div className="pc byline">
         <p className="small muted">
-          Precedent checks runbooks labelled <code>runbook</code> and <code>area-&lt;name&gt;</code> against incidents in that area. This page isn't one of them.
+          Flashback checks runbooks labelled <code>runbook</code> and <code>area-&lt;name&gt;</code> against incidents in that area. This page isn't one of them.
         </p>
       </div>
     );

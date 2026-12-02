@@ -6,7 +6,8 @@
 // dates and blur Hindsight. The companion page's creation date is when the lessons were written, so the as-of replay
 // leaves them out for changes that shipped earlier.
 
-export const LESSONS_LABEL = 'precedent-lessons';
+import { LESSONS_LABEL, LESSONS_LABELS } from './labels.js';
+export { LESSONS_LABEL };
 export const MIN_ITEM = 8;
 export const MAX_ITEM = 300;
 export const MAX_ITEMS = 6;
@@ -50,15 +51,15 @@ export const lessonsLabels = (incidentKey, areaLabel) => ['postmortem', `inciden
 export function lessonsPageBody({ incident, area, items, byName, at }) {
   const day = String(at).slice(0, 10);
   return [
-    `<p>Approved by <strong>${escapeXhtml(byName)}</strong> in Precedent on ${escapeXhtml(day)}, after incident ${escapeXhtml(incident.key)}: ${escapeXhtml(incident.summary ?? '')}.</p>`,
+    `<p>Approved by <strong>${escapeXhtml(byName)}</strong> in Flashback on ${escapeXhtml(day)}, after incident ${escapeXhtml(incident.key)}: ${escapeXhtml(incident.summary ?? '')}.</p>`,
     `<h2>Action items</h2>`,
     `<ul>${items.map((t) => `<li>${escapeXhtml(t)}</li>`).join('')}</ul>`,
-    `<p><em>Precedent quotes these on every new change in ${escapeXhtml(area)}. Change them by writing the lessons again from the incident in Jira, so the approval stays on record.</em></p>`,
+    `<p><em>Flashback quotes these on every new change in ${escapeXhtml(area)}. Change them by writing the lessons again from the incident in Jira, so the approval stays on record.</em></p>`,
   ].join('\n');
 }
 
 /**
- * Who approved which lesson text, from the incident's verified ledger. Entries edited outside Precedent don't count
+ * Who approved which lesson text, from the incident's verified ledger. Entries edited outside Flashback don't count
  * (same rule as accepted risks), so a hand-edited page shows its text but not "approved by".
  * @returns {Map<string, {byName, at}>} latest approval per exact text
  */
@@ -69,11 +70,11 @@ export function approvalsFrom(entries = []) {
   return map;
 }
 
-/** Lessons from Precedent's companion pages carry when they were written and, if the ledger vouches, who approved. */
+/** Lessons from Flashback's companion pages carry when they were written and, if the ledger vouches, who approved. */
 export function annotateLessons(lessons, pagesById, approvalsByIncident) {
   return lessons.map((l) => {
     const page = pagesById.get(l.pageId);
-    if (!page?.labels?.includes(LESSONS_LABEL)) return l;
+    if (!LESSONS_LABELS.some((x) => page?.labels?.includes(x))) return l;
     const approvedBy = approvalsByIncident.get(l.incidentKey)?.get(l.text) ?? null;
     return { ...l, writtenAt: page.createdAt ?? null, ...(approvedBy ? { approvedBy } : {}) };
   });
@@ -113,7 +114,7 @@ export function draftMaterial({ incident, description, comments = [], area, caus
 export function incidentLessons(ctx) {
   const key = ctx.issue.key;
   const self = (ctx.incidents ?? []).find((i) => i.key === key);
-  const page = (ctx.pages ?? []).find((p) => p.incidentKey === key && p.labels?.includes(LESSONS_LABEL)) ?? null;
+  const page = (ctx.pages ?? []).find((p) => p.incidentKey === key && LESSONS_LABELS.some((x) => p.labels?.includes(x))) ?? null;
   return {
     area: ctx.area?.name ?? null,
     resolved: ctx.issue.statusCategory === 'done' || !!self?.resolved,

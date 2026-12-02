@@ -53,7 +53,7 @@ function Matrix({ matrix, IssueLink }) {
   return (
     <>
       <table className="score-matrix">
-        <caption className="sr-only">Shipped changes by whether Precedent flagged them and whether they caused an incident</caption>
+        <caption className="sr-only">Shipped changes by whether Flashback flagged them and whether they caused an incident</caption>
         <thead>
           <tr>
             <td />
@@ -179,7 +179,7 @@ export function Scorecard({ evaluation, IssueLink, hindsight = null }) {
   return (
     <section className="scorecard" aria-labelledby="score-title">
       <h3 id="score-title" className="trend-title">
-        How accurate is Precedent here? {summary.synthetic && <span className="chip">On demo data</span>}
+        How accurate is Flashback here? {summary.synthetic && <span className="chip">On demo data</span>}
       </h3>
       <p className="small">{text}</p>
       <div className="score-tiles">
@@ -200,7 +200,7 @@ export function Scorecard({ evaluation, IssueLink, hindsight = null }) {
       </div>
       {hindsight && recall.total > 0 && hindsight.caught !== recall.caught && (
         <p className="muted small">
-          Why not {hindsight.caught}/{hindsight.total} like above? Hindsight counts only what past incidents taught; recall also counts hygiene checks like a missing rollback plan.
+          Why not {hindsight.caught}/{hindsight.total} like above? Replay counts only what past incidents taught; recall also counts hygiene checks like a missing rollback plan.
         </p>
       )}
       <p className="muted small">Select a cell to see the changes. A flag with no incident may mean the team was careful.</p>

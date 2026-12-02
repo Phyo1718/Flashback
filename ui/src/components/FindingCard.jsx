@@ -44,7 +44,7 @@ const FindingCard = forwardRef(function FindingCard({ finding: f, mark = '', onH
           ))}
         </ul>
       )}
-      {f.approvedBy && <p className="muted small approved-by">Approved by {f.approvedBy.byName} in Precedent · {fmtDate(f.approvedBy.at)}</p>}
+      {f.approvedBy && <p className="muted small approved-by">Approved by {f.approvedBy.byName} in Flashback · {fmtDate(f.approvedBy.at)}</p>}
       {f.ackIgnored && <p className="small integrity-note" role="note">⚠ {f.ackIgnored.note}</p>}
       {f.escalatedBy && <p className="muted small">Raised to must-fix because this area has recent incident history.</p>}
       {f.evidence?.length > 0 && (

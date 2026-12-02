@@ -24,7 +24,7 @@ export default function Panel({ context }) {
   const [hoverNode, setHoverNode] = useState(null);
   const [rovoOn, setRovoOn] = useState(false);
   useEffect(() => {
-    // Hide "Ask Precedent why" where Rovo isn't available (not licensed, or turned off for the site).
+    // Hide "Ask Flashback why" where Rovo isn't available (not licensed, or turned off for the site).
     rovo.isEnabled().then(setRovoOn, () => setRovoOn(false));
   }, []);
   const [hoverFinding, setHoverFinding] = useState(null);
@@ -77,11 +77,11 @@ export default function Panel({ context }) {
       if (r.released) refreshIssueView();
     });
 
-  if (error) return <div className="pc"><div className="notice error">Precedent couldn't check this change: {error} <button className="link" onClick={load}>Retry</button></div></div>;
+  if (error) return <div className="pc"><div className="notice error">Flashback couldn't check this change: {error} <button className="link" onClick={load}>Retry</button></div></div>;
   if (!result) return <Skeleton />;
-  // Same findings, explained in conversation by the Precedent Rovo agent (rules decide, AI explains).
+  // Same findings, explained in conversation by the Flashback Rovo agent (rules decide, AI explains).
   const onAsk = (prompt) =>
-    rovo.open({ type: 'forge', agentName: 'Precedent', agentKey: 'precedent-agent', prompt }).catch((e) => setNotice({ tone: 'error', text: `Couldn't open Rovo: ${e.message}` }));
+    rovo.open({ type: 'forge', agentName: 'Flashback', agentKey: 'precedent-agent', prompt }).catch((e) => setNotice({ tone: 'error', text: `Couldn't open Rovo: ${e.message}` }));
 
   if (result.incident) {
     const onLessonsSaved = (r) => {
@@ -97,8 +97,8 @@ export default function Panel({ context }) {
           <IncidentHistory items={result.history} />
         ) : (
           <div className="empty">
-            <div className="empty-title">No Precedent record for the cause yet</div>
-            <p className="muted">Link this incident to the change that caused it ("is caused by"). If Precedent checked that change, you'll see who accepted which risk, and why.</p>
+            <div className="empty-title">No Flashback record for the cause yet</div>
+            <p className="muted">Link this incident to the change that caused it ("is caused by"). If Flashback checked that change, you'll see who accepted which risk, and why.</p>
           </div>
         )}
       </div>
@@ -160,7 +160,7 @@ export default function Panel({ context }) {
         </div>
         <div className="head-actions">
           {rovoOn && !done && askPrompt(result) && (
-            <button className="btn btn-subtle btn-ask" onClick={() => onAsk(askPrompt(result))}>Ask Precedent why</button>
+            <button className="btn btn-subtle btn-ask" onClick={() => onAsk(askPrompt(result))}>Ask Flashback why</button>
           )}
           <button className="link small" onClick={() => setShowMap((v) => !v)}>{showMap ? 'Hide map' : 'Show map'}</button>
         </div>
@@ -256,11 +256,11 @@ function IntegrityBanner({ integrity }) {
   const n = integrity.ignored.length;
   return (
     <div className="notice error integrity-banner" role="alert">
-      <strong>{n} accepted risk{n > 1 ? 's were' : ' was'} changed outside Precedent.</strong> The verdict ignores {n > 1 ? 'them' : 'it'}.
+      <strong>{n} accepted risk{n > 1 ? 's were' : ' was'} changed outside Flashback.</strong> The verdict ignores {n > 1 ? 'them' : 'it'}.
       <ul className="integrity-list">
         {integrity.ignored.map((x) => (
           <li key={x.findingId}>
-            “{x.title ?? x.findingId}”{x.byName ? `, claimed by ${x.byName}` : ''}: {x.status === 'unsigned' ? 'no Precedent signature' : 'edited after it was signed'}
+            “{x.title ?? x.findingId}”{x.byName ? `, claimed by ${x.byName}` : ''}: {x.status === 'unsigned' ? 'no Flashback signature' : 'edited after it was signed'}
           </li>
         ))}
       </ul>
@@ -275,7 +275,7 @@ function Skeleton() {
         <div className="sk sk-chip" />
         <div className="head-text"><div className="sk sk-line" /><div className="sk sk-line short" /></div>
       </div>
-      <div className="muted small scanning">Searching Jira, JSM and Confluence for precedent…</div>
+      <div className="muted small scanning">Flashing back through Jira, JSM and Confluence…</div>
     </div>
   );
 }
@@ -286,12 +286,12 @@ function NoArea({ onSeeded }) {
       <div className="empty">
         <div className="empty-title">This change isn't mapped to an area yet</div>
         <p className="muted">
-          Precedent finds history by area: add a <strong>component</strong> to this issue, or a label like <code>area:checkout-api</code>. Admins can map whole projects in
-          Precedent settings.
+          Flashback finds history by area: add a <strong>component</strong> to this issue, or a label like <code>area:checkout-api</code>. Admins can map whole projects in
+          Flashback settings.
         </p>
         <details>
           <summary>New here? Load the demo scenario</summary>
-          <p className="muted small">Creates a fictional Payments team: two projects, incidents, runbooks and postmortems, all labelled as demo data.</p>
+          <p className="muted small">Creates Stagedoor, a fictional concert-ticketing team: two projects, incidents, runbooks and postmortems, all labelled as demo data.</p>
           <SeedRunner onDone={(s) => s.heroKey && router.navigate(`/browse/${s.heroKey}`)} />
         </details>
       </div>

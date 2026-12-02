@@ -42,7 +42,7 @@ export const tourSteps = (nodes) =>
     .sort((a, b) => RANK[a.n.status] - RANK[b.n.status] || (a.n.ring ?? 0) - (b.n.ring ?? 0) || a.i - b.i)
     .map(({ n }) => n.id);
 
-/** Rovo prompt per verdict ("Ask Precedent why"). Null when there is nothing to ask about. */
+/** Rovo prompt per verdict ("Ask Flashback why"). Null when there is nothing to ask about. */
 export function askPrompt(result) {
   const key = result?.issue?.key;
   if (!key) return null;

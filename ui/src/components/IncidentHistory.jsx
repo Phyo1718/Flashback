@@ -10,7 +10,7 @@ const VERDICT_WORD = { blocked: 'Blocked', care: 'Ship with care', ready: 'Ready
 export default function IncidentHistory({ items }) {
   if (!items?.length) return null;
   return (
-    <section className="history" aria-label="What Precedent recorded before this shipped">
+    <section className="history" aria-label="What Flashback recorded before this shipped">
       <h3 className="section-title">Before this shipped</h3>
       {items.map((h) => (
         <div key={h.key} className="history-item">
@@ -20,7 +20,7 @@ export default function IncidentHistory({ items }) {
           </div>
           <ol className="timeline">
             <li>
-              <span className="tl-date">{fmtDate(h.firstCheckedAt)}</span>Checked by Precedent before release
+              <span className="tl-date">{fmtDate(h.firstCheckedAt)}</span>Checked by Flashback before release
             </li>
             {h.fixed.map((f, i) => (
               <li key={`f${i}`}>
@@ -32,7 +32,7 @@ export default function IncidentHistory({ items }) {
               <li key={`a${i}`} className="tl-accepted">
                 <span className="tl-date">{fmtDate(a.at)}</span>
                 <strong>{a.byName}</strong> accepted the risk “{a.title}”: <q>{a.reason}</q>
-                {a.integrity === 'tampered' && <span className="small integrity-tampered"> ⚠ changed outside Precedent</span>}
+                {a.integrity === 'tampered' && <span className="small integrity-tampered"> ⚠ changed outside Flashback</span>}
               </li>
             ))}
             {h.release && (

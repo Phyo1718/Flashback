@@ -1,8 +1,8 @@
 // Pure tamper evidence for accepted risks and the risk ledger (no Forge or crypto imports).
 // `hmac` is injected: (message: string) => hex digest, or null when no ledger key is configured.
 //
-// Threat: anyone with edit rights on an issue can rewrite its Jira properties via REST, outside Precedent.
-// Defence: Precedent signs what it writes with a key only the app holds; on read, anything that fails is not trusted.
+// Threat: anyone with edit rights on an issue can rewrite its Jira properties via REST, outside Flashback.
+// Defence: Flashback signs what it writes with a key only the app holds; on read, anything that fails is not trusted.
 //   ack     sig = HMAC(ack:v1 | issueKey | findingId | canonical(ack))      -> bound to issue + finding (no copying)
 //   entry   sig = HMAC(ledger:v1 | issueKey | prev | canonical(entry))      -> prev = previous entry's sig (a chain)
 //   doc     seal = HMAC(seal:v1 | issueKey | dropped | count | lastSig)     -> catches entries removed from the end
@@ -27,17 +27,17 @@ export function safeEqual(a, b) {
 }
 
 const NOTES = {
-  tampered: 'Changed outside Precedent',
+  tampered: 'Changed outside Flashback',
   unsigned: 'Recorded before integrity checks (unsigned)',
-  gap: 'An earlier entry was removed or reordered outside Precedent',
-  removed: 'Entries were removed outside Precedent',
+  gap: 'An earlier entry was removed or reordered outside Flashback',
+  removed: 'Entries were removed outside Flashback',
 };
 
 // ---- Accepted risks ----
 
 const ACK_NOTES = {
-  tampered: 'Acceptance ignored: changed outside Precedent',
-  unsigned: 'Acceptance ignored: no Precedent signature (written outside Precedent, or before integrity checks). Accept it again in the panel.',
+  tampered: 'Acceptance ignored: changed outside Flashback',
+  unsigned: 'Acceptance ignored: no Flashback signature (written outside Flashback, or before integrity checks). Accept it again in the panel.',
 };
 
 const ackMessage = (issueKey, findingId, body) => `ack:${V}|${issueKey}|${findingId}|${canonical(body)}`;

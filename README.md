@@ -1,7 +1,10 @@
-# Precedent
+# Flashback
 
-**A pre-release check for Jira that answers one question per change: _"What do we already know that says this
-could break, and who accepted that risk?"_**
+**Drag back to the day before your last outage, and watch the warning you missed light up.**
+
+Flashback replays a team's own incident history from Jira, JSM and Confluence, proves on that history what it would
+have caught, then checks every new change against it: _"What do we already know that says this could break, and who
+accepted that risk?"_
 
 Built on Atlassian Forge for Codegeist 2026 (Apps for Software Teams). Runs on Atlassian: no egress, no remote
 backend, no external LLM.
@@ -14,7 +17,7 @@ Confluence, but nobody has time to dig for it, and nobody records who accepted t
 
 ## What it does
 
-On every Jira issue, Precedent gives a verdict, **Blocked**, **Ship with care** or **Ready**, decided by explicit
+On every Jira issue, Flashback gives a verdict, **Blocked**, **Ship with care** or **Ready**, decided by explicit
 rules rather than an opaque score. Every finding links to its evidence.
 
 | Check | Default | Looks at |
@@ -40,10 +43,10 @@ runbook review task. Risks that are acceptable get acknowledged with a reason, a
 release. Every action lands in a risk ledger. When an incident is later linked to the change that caused it ("is caused
 by"), the incident shows the whole story: _checked on 2 Dec, Maya accepted "runbook out of date": "walked through it",
 released with verdict Ready_. An optional workflow validator blocks the shipping transition while a must-fix is open,
-and fails open if Precedent itself errors.
+and fails open if Flashback itself errors.
 
 **Release Radar** (project page, next to Board and List) has three tabs: every open change sorted by risk, the project's
-ledger (who fixed or accepted what, and why), and **Hindsight replay**. Hindsight re-runs the checks on the changes that
+ledger (who fixed or accepted what, and why), and **Replay**. Replay re-runs the checks on the changes that
 caused past incidents, using only the data that existed before each release, and shows which incidents would have been
 flagged, with the quoted lessons, or an honest reason for a miss. Only checks based on what the team already knew
 count, not generic hygiene. Above it, a **scorecard** covers the last 25 shipped changes: a confusion matrix (flagged at
@@ -52,12 +55,12 @@ noise, and what happened after each accepted risk (incidents in the same area wi
 cause only when linked). The incident panel shows the same join from the other side. Rovo and MCP get the same numbers
 via `evaluate-project`.
 
-**Rovo agent and MCP tools.** The same four actions power a Rovo agent ("Precedent" in Rovo chat) and an MCP server
+**Rovo agent and MCP tools.** The same four actions power a Rovo agent ("Flashback" in Rovo chat) and an MCP server
 for external AI clients such as Claude Code: `check-change`, `explain-finding`, `replay-incident` and
 `acknowledge-finding`. They all call the same engine, so the panel, Rovo and Claude Code give the same verdict. The AI
 only explains: it cannot add, drop or soften findings, and accepting a risk needs the user's own reason and is recorded
 under their name ("via AI assistant"). Tools run as the user; if an external client's call can't (a known Preview
-consent gap), Precedent falls back to app access only after Jira confirms the caller may browse that issue.
+consent gap), Flashback falls back to app access only after Jira confirms the caller may browse that issue.
 
 Connect Claude Code: an admin enables "Expose tools to MCP-compatible apps" for the app in Atlassian Administration →
 Connected apps, then `claude mcp add --transport http precedent https://mcp.atlassian.com/forge/<appId>` and `/mcp`.
@@ -87,26 +90,27 @@ forge deploy -e development
 forge install                 # pick your site; repeat for Jira and Confluence
 ```
 
-Then open **Jira settings → Apps → Precedent → Load demo scenario**. It creates a fictional Payments team: a Payments
-project, an incidents project with past incidents linked to their causing changes, and a Confluence space with
-runbooks and postmortems. Every demo item is labelled `precedent-demo` and marked as synthetic data.
+Then open **Jira settings → Apps → Flashback → Load demo scenario**. It creates Stagedoor, a fictional concert-ticketing team: a
+ticketing project (TIX), an incidents project with past incidents linked to their causing changes, and a Confluence space with
+runbooks and postmortems. Every demo item is labelled `flashback-demo` and marked as synthetic data.
 
 **Reset demo** (same page) runs the story again from Blocked. Old demo issues and pages are retired, not deleted:
-they get a `[stale demo]` prefix and a `precedent-stale` label, so no check finds them. Their accepted risks and
-ledger entries are cleared, and the Confluence space is reused. Tip for a clean board: filter `labels != precedent-stale`.
+they get a `[stale demo]` prefix and a `flashback-stale` label, so no check finds them (sites seeded before the rename keep `precedent-*` labels; reset handles both). Their accepted risks and
+ledger entries are cleared, and the Confluence space is reused. Tip for a clean board: filter `labels != flashback-stale`.
 
 ## Results (demo site)
 
-- The seeded hero change is **Blocked: 1 must-fix + 2 to review**. The search covers 3 incidents, 3 pages and the
-  owner of `checkout-api`.
+- The seeded hero change, _"Shorten seat hold from 10 to 3 minutes before Friday's stadium on-sale"_, is **Blocked**:
+  the last change to seat holds sold the same seat to two fans, and Flashback quotes that postmortem's lesson.
+  The search covers the incidents, pages and owner of `booking`.
 - **Same verdict in three places** for the hero change: issue panel, Rovo chat, and Claude Code via MCP.
-- **Hindsight: 4 of 5** incident-causing changes would have been flagged. The miss is the first incident in
-  `checkout-api`: there was nothing earlier to learn from.
+- **Replay: 4 of 5** incident-causing changes would have been flagged. The miss is the first incident in
+  `booking` (the on-sale queue crash): there was nothing earlier to learn from.
 - **Scorecard on demo data:** recall 4/5 (80%), precision 4/10 (40%) over 17 shipped changes; two seeded acceptances
   show their outcome (one followed by the incident it caused a day later, one by an unrelated incident in the same area).
 - Full loop verified on the demo site: Blocked → fix → fix → acknowledge → Ready → released, and the follow-up
   incident shows the recorded history.
-- 85 tests (`npm test`): verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
+- 88 tests (`npm test`): verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
   backlink, release gate, map ↔ finding links, post-release wording, reset scope, Radar ordering and ledger scope, AI tool output.
 
 ## Data and privacy

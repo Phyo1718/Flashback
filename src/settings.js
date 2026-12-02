@@ -4,6 +4,7 @@ import { runbookStatus } from './engine/runbook.js';
 import { validateSettings, coverageSummary } from './engine/settings.js';
 import { CHECK_META } from './engine/checks.js';
 import { getConfig, setConfig } from './store.js';
+import { NOT_STALE_JQL } from './engine/labels.js';
 
 // Admin settings + Confluence byline. Same rules as the panel; only the entry points differ.
 
@@ -63,7 +64,7 @@ export async function areaCoverage() {
   const projects = (res?.values ?? []).filter((p) => /^[A-Z][A-Z0-9_]{0,19}$/.test(p.key));
   return Promise.all(
     projects.map(async (p) => {
-      const issues = await searchJql(`project = ${p.key} AND statusCategory != Done AND (labels IS EMPTY OR labels != precedent-stale) ORDER BY updated DESC`, ['components', 'labels'], [], SAMPLE).catch(() => []);
+      const issues = await searchJql(`project = ${p.key} AND statusCategory != Done AND ${NOT_STALE_JQL} ORDER BY updated DESC`, ['components', 'labels'], [], SAMPLE).catch(() => []);
       return { ...coverageSummary(p.key, issues, areaMapping), name: p.name };
     }),
   );

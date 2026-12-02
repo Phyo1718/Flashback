@@ -35,7 +35,7 @@ export const jira = {
   del: async (r) => handle(await who().requestJira(r, { method: 'DELETE' }), `DELETE ${path(r)}`),
 };
 
-// Always asApp: writes to Precedent's own Jira properties (risk ledger, settings). Callers check access first.
+// Always asApp: writes to Flashback's own Jira properties (risk ledger, settings). Callers check access first.
 export const jiraApp = {
   get: async (r) => handle(await asApp().requestJira(r, { headers: { Accept: 'application/json' } }), `GET ${path(r)}`),
   put: async (r, body) => handle(await asApp().requestJira(r, { method: 'PUT', ...json(body) }), `PUT ${path(r)}`),

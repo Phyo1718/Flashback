@@ -53,7 +53,7 @@ function findingOut(f, i, full = false) {
 
 /** Compact result of check-change. */
 export function checkOut(r) {
-  if (r.incident) return { issueKey: r.issueKey, kind: 'incident', message: `${r.issueKey} is an incident, not a change. Use replay-incident to see whether Precedent would have flagged the change that caused it.` };
+  if (r.incident) return { issueKey: r.issueKey, kind: 'incident', message: `${r.issueKey} is an incident, not a change. Use replay-incident to see whether Flashback would have flagged the change that caused it.` };
   if (r.noArea) return { issueKey: r.issueKey, verdict: 'ready', message: 'This change has no area (component), so there is nothing to compare it against. Set a component to get a real check.' };
   return {
     issueKey: r.issueKey,
@@ -97,10 +97,10 @@ export function explainOut(r, ref) {
     howToClear: f.acknowledged
       ? 'Already accepted; it no longer blocks.'
       : f.ackIgnored
-        ? `A stored acceptance exists but was ignored (${f.ackIgnored.note}). Fix it, or accept the risk again in the Precedent issue panel.`
+        ? `A stored acceptance exists but was ignored (${f.ackIgnored.note}). Fix it, or accept the risk again in the Flashback issue panel.`
         : f.canAcknowledge
-        ? `Apply the fix${f.fix ? ` ("${f.fix.label}")` : ''} in the Precedent issue panel, or accept the risk with a written reason.`
-        : `Must-fix: it cannot be accepted. ${f.fix ? `Apply the fix ("${f.fix.label}") in the Precedent issue panel.` : 'Resolve the underlying issue (e.g. wait for the incident to close).'}`,
+        ? `Apply the fix${f.fix ? ` ("${f.fix.label}")` : ''} in the Flashback issue panel, or accept the risk with a written reason.`
+        : `Must-fix: it cannot be accepted. ${f.fix ? `Apply the fix ("${f.fix.label}") in the Flashback issue panel.` : 'Resolve the underlying issue (e.g. wait for the incident to close).'}`,
     rules: RULES_NOTE,
   };
 }

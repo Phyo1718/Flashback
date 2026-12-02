@@ -1,4 +1,4 @@
-// Evaluation scorecard (M13): how accurate is Precedent on this project, and what happened after risks were accepted?
+// Evaluation scorecard (M13): how accurate is Flashback on this project, and what happened after risks were accepted?
 // Pure (no Forge imports), unit-tested from test/eval.test.js.
 //
 // Unit of evaluation = one shipped change. "Flagged" = verdict care or blocked when it shipped (same rule as the risk

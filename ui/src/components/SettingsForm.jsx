@@ -119,12 +119,12 @@ export default function SettingsForm({ onSaved }) {
       <section className="card">
         <h3 className="section-title">Area mapping</h3>
         <p className="muted small">
-          Precedent finds a change's area from its first component, then an <code>area:&lt;name&gt;</code> label. For projects without either, map the whole project to
+          Flashback finds a change's area from its first component, then an <code>area:&lt;name&gt;</code> label. For projects without either, map the whole project to
           one area. The area must match incident components and the <code>area-&lt;name&gt;</code> label on runbooks.
         </p>
         {rows.map((r, i) => (
           <div className="map-row" key={i}>
-            <input type="text" aria-label="Project key" placeholder="PAY" value={r.project} maxLength={20} onChange={(e) => setRow(i, 'project', e.target.value)} />
+            <input type="text" aria-label="Project key" placeholder="TIX" value={r.project} maxLength={20} onChange={(e) => setRow(i, 'project', e.target.value)} />
             <input type="text" aria-label="Area" placeholder="checkout-api" value={r.area} maxLength={60} onChange={(e) => setRow(i, 'area', e.target.value)} />
             <button className="btn btn-subtle" aria-label={`Remove mapping ${r.project}`} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>
               Remove

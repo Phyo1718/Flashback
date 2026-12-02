@@ -292,7 +292,7 @@ button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2
 .row-tampered { box-shadow: inset 3px 0 0 var(--must-bold); }
 .ledger-integrity { background: var(--must-bg); color: var(--must); }
 
-/* M10 guided tour + Ask Precedent */
+/* M10 guided tour + Ask Flashback */
 .head-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
 .btn-ask { white-space: nowrap; }
 .tour { position: absolute; top: 8px; left: 8px; z-index: 2; display: flex; align-items: center; gap: 4px; }

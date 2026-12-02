@@ -136,7 +136,7 @@ test('hand-edited acceptance: verdict back to Ship with care, finding says why, 
   assert.equal(r.verdict, VERDICT.CARE);
   const f = r.findings.find((x) => x.id === 'lessons-learned:OPS-11');
   assert.equal(f.acknowledged, null);
-  assert.match(f.ackIgnored.note, /changed outside Precedent/);
+  assert.match(f.ackIgnored.note, /changed outside Flashback/);
 
   const out = checkOut(r);
   assert.equal(out.verdict, 'Ship with care');

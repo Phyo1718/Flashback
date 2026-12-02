@@ -36,7 +36,7 @@ export async function applyFix(ctx, finding) {
     case 'add-watcher':
       await jira.post(route`/rest/api/3/issue/${issue.key}/watchers`, fix.payload.accountId);
       await jira.post(route`/rest/api/3/issue/${issue.key}/comment`, {
-        body: mentionAdf(fix.payload.accountId, ctx.area?.lead?.displayName ?? 'owner', `Precedent added you as reviewer: this change touches ${ctx.area?.name}, which you own.`),
+        body: mentionAdf(fix.payload.accountId, ctx.area?.lead?.displayName ?? 'owner', `Flashback added you as reviewer: this change touches ${ctx.area?.name}, which you own.`),
       });
       return `Added ${ctx.area?.lead?.displayName} as reviewer`;
     case 'create-subtask': {

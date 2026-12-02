@@ -9,7 +9,7 @@ import { Scorecard } from '../components/Scorecard.jsx';
 const TABS = [
   { id: 'changes', label: 'Changes by risk' },
   { id: 'ledger', label: 'Ledger' },
-  { id: 'hindsight', label: 'Hindsight' },
+  { id: 'hindsight', label: 'Replay' },
 ];
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -85,7 +85,7 @@ function Changes({ state }) {
 
 const KIND = { ack: 'Accepted risk', fix: 'Fixed', release: 'Released', lessons: 'Lessons', integrity: 'Tampered' };
 const RELEASED_AS = { ready: 'Ready', care: 'Ship with care', blocked: 'Blocked' };
-const INTEGRITY = { tampered: 'Changed outside Precedent', unsigned: 'Unsigned' };
+const INTEGRITY = { tampered: 'Changed outside Flashback', unsigned: 'Unsigned' };
 
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 
@@ -111,7 +111,7 @@ function Ledger({ state }) {
   if (!state.data.length) return <p className="muted">Nothing recorded yet. Fixes, accepted risks and releases from the issue panel appear here.</p>;
   return (
     <>
-      <p className="muted small">Newest first. Every entry is signed; anything edited outside Precedent is flagged.</p>
+      <p className="muted small">Newest first. Every entry is signed; anything edited outside Flashback is flagged.</p>
       <ul className="radar-list">
         {state.data.map((e, i) => (
           <li key={`${e.issueKey}-${e.at}-${i}`} className={`radar-row ${e.integrity === 'tampered' ? 'row-tampered' : ''}`}>
@@ -171,7 +171,7 @@ function Hindsight({ state, onRerun }) {
           {caught}/{total}
         </span>
         <span>
-          <strong>Precedent would have flagged {caught} of {total} incident-causing changes</strong>
+          <strong>Flashback would have flagged {caught} of {total} incident-causing changes</strong>
           <span className="muted small block">Counting only past incidents, postmortems and runbooks known on the day each one shipped.</span>
         </span>
       </div>
@@ -251,7 +251,7 @@ export default function Radar() {
   return (
     <div className="pc radar">
       {/* Jira already renders the page title ("Release Radar"); no second heading */}
-      <p className="muted small radar-intro">Every open change by risk, who accepted which risk, and how Precedent did on past incidents.</p>
+      <p className="muted small radar-intro">Every open change by risk, who accepted which risk, and how Flashback did on past incidents.</p>
       <div role="tablist" aria-label="Release Radar" className="tabs" onKeyDown={onKey}>
         {TABS.map((t) => (
           <button
