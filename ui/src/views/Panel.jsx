@@ -58,7 +58,15 @@ export default function Panel({ context }) {
     }
   };
 
-  const onFix = (f) => act(f.id, async () => setResult(await call('fixFinding', { findingId: f.id })));
+  // Jira's own issue view (subtask list, linked issues) doesn't see our REST writes; ask it to reload.
+  const refreshIssueView = () => setTimeout(() => Promise.resolve().then(() => view.refresh()).catch(() => {}), 1500);
+  const onFix = (f) =>
+    act(f.id, async () => {
+      const { fixed, ...r } = await call('fixFinding', { findingId: f.id });
+      setResult(r);
+      setNotice({ tone: 'success', text: `${fixed}. Recorded in the risk ledger.` });
+      if (f.fix.type === 'create-subtask' || f.fix.type === 'link-issues') refreshIssueView();
+    });
   const onAck = (f, reason) => act(f.id, async () => setResult(await call('acknowledgeFinding', { findingId: f.id, reason })));
   const onRelease = () =>
     act('release', async () => {
@@ -66,7 +74,7 @@ export default function Panel({ context }) {
       setResult(r.result);
       setNotice(r.released ? { tone: 'success', text: `Moved to ${r.status}. Recorded in the risk ledger.` } : { tone: 'error', text: r.reason });
       // Jira's own status pill doesn't know we transitioned the issue; ask the issue view to reload.
-      if (r.released) setTimeout(() => Promise.resolve().then(() => view.refresh()).catch(() => {}), 1500);
+      if (r.released) refreshIssueView();
     });
 
   if (error) return <div className="pc"><div className="notice error">Precedent couldn't check this change: {error} <button className="link" onClick={load}>Retry</button></div></div>;
@@ -173,7 +181,7 @@ export default function Panel({ context }) {
         />
       )}
 
-      {notice && <div className={`notice ${notice.tone}`}>{notice.text}</div>}
+      {notice && <div className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</div>}
 
       <IntegrityBanner integrity={result.integrity} />
 
@@ -186,6 +194,7 @@ export default function Panel({ context }) {
             mark={mark(f)}
             onHover={setHoverFinding}
             busy={busy === f.id}
+            locked={!!busy}
             onFix={onFix}
             onAck={onAck}
           />
@@ -228,7 +237,7 @@ export default function Panel({ context }) {
           <span className="muted small">This change is already {result.issue.status}.</span>
         ) : (
           <>
-            <button className="btn btn-primary" onClick={onRelease} disabled={busy === 'release' || result.verdict === 'blocked'}>
+            <button className="btn btn-primary" onClick={onRelease} disabled={!!busy || result.verdict === 'blocked'}>
               {busy === 'release' ? 'Releasing…' : 'Mark as released'}
             </button>
             {result.verdict === 'blocked' && <span className="small st-text-must">Fix or resolve the must-fix items first.</span>}

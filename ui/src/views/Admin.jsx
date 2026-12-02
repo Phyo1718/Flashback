@@ -29,9 +29,7 @@ export default function Admin() {
       <section className="card">
         <h3 className="section-title">Demo scenario</h3>
         <p className="muted small">
-          Creates a fictional Payments team so you can try Precedent in two minutes: a Payments project, an incidents project with seven past incidents, and a Confluence space
-          with runbooks and postmortems. Everything is labelled <code>precedent-demo</code>.
-          Reset retires the previous demo and loads a fresh one, so you can run the story again from Blocked.
+          A fictional Payments team with past incidents, runbooks and postmortems, all labelled <code>precedent-demo</code>. Reset loads a fresh copy so the story starts from Blocked again.
         </p>
         <SeedRunner onDone={(s) => s.heroKey && router.navigate(`/browse/${s.heroKey}`)} />
       </section>

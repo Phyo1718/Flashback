@@ -18,6 +18,13 @@ export const jqlQuote = (s) => `"${String(s).replace(/["\\]/g, '\\$&')}"`;
 const cqlQuote = jqlQuote;
 export const areaLabel = (area) => `area-${area.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
+/** Per-request memo: Release Radar checks ~15 changes that mostly share one area, so area lookups run once. */
+const memo = (cache, key, fn) => {
+  if (!cache) return fn();
+  if (!cache.has(key)) cache.set(key, fn().catch((e) => (cache.delete(key), Promise.reject(e))));
+  return cache.get(key);
+};
+
 function normaliseLinks(issuelinks = []) {
   return issuelinks.map((l) => {
     const other = l.inwardIssue ?? l.outwardIssue;
@@ -35,12 +42,12 @@ function normaliseLinks(issuelinks = []) {
 }
 
 /** Resolve the change's area: component → "area:" label → configured mapping. */
-async function resolveArea(fields, config) {
+async function resolveArea(fields, config, cache) {
   const comp = fields.components?.[0];
   if (comp) {
     let lead = null;
     try {
-      const c = await jira.get(route`/rest/api/3/component/${comp.id}`);
+      const c = await memo(cache, `component:${comp.id}`, () => jira.get(route`/rest/api/3/component/${comp.id}`));
       if (c.lead) lead = { accountId: c.lead.accountId, displayName: c.lead.displayName };
     } catch {
       /* component lookup is best-effort */
@@ -138,18 +145,21 @@ async function findPages(area) {
 /**
  * @returns {Promise<object|null>} normalised context, or null when the change has no area (panel shows mapping hint)
  */
-export async function gatherContext(issueKey, { siteUrl } = {}) {
-  const config = await getConfig();
-  const issue = await jira.get(route`/rest/api/3/issue/${issueKey}?fields=${ISSUE_FIELDS.join(',')}`);
+export async function gatherContext(issueKey, { siteUrl, cache } = {}) {
+  const [config, issue] = await Promise.all([memo(cache, 'config', getConfig), jira.get(route`/rest/api/3/issue/${issueKey}?fields=${ISSUE_FIELDS.join(',')}`)]);
   const f = issue.fields;
-  const area = await resolveArea(f, config);
+  const area = await resolveArea(f, config, cache);
 
-  const [watchers, subtaskDetails] = await Promise.all([
+  const [watchers, subtaskSearch] = await Promise.all([
     jira.get(route`/rest/api/3/issue/${issueKey}/watchers`).catch(() => ({ watchers: [] })),
     f.subtasks?.length
-      ? searchJql(`parent = ${issueKey}`, ['summary', 'status', 'created'], [], 50).catch(() => [])
+      ? searchJql(`parent = ${issueKey}`, ['created'], [], 50).catch(() => [])
       : Promise.resolve([]),
   ]);
+  // Subtasks come from the issue itself (read-your-writes); search is indexed with a delay, so a subtask created a
+  // second ago by a fix would be missing and the finding would come straight back. Search only adds created dates.
+  const createdOf = new Map(subtaskSearch.map((s) => [s.key, s.fields?.created]));
+  const subtasks = (f.subtasks ?? []).map((s) => ({ key: s.key, summary: s.fields?.summary, statusCategory: s.fields?.status?.statusCategory?.key, createdAt: createdOf.get(s.key) }));
 
   const base = {
     now: new Date().toISOString(),
@@ -167,7 +177,7 @@ export async function gatherContext(issueKey, { siteUrl } = {}) {
       reporterId: f.reporter?.accountId ?? null,
       watcherIds: (watchers.watchers ?? []).map((w) => w.accountId),
       description: adfToText(f.description),
-      subtasks: subtaskDetails.map((s) => ({ key: s.key, summary: s.fields.summary, statusCategory: s.fields.status?.statusCategory?.key, createdAt: s.fields.created })),
+      subtasks,
       links: normaliseLinks(f.issuelinks),
     },
     area,
@@ -180,8 +190,8 @@ export async function gatherContext(issueKey, { siteUrl } = {}) {
   if (!area) return { ...base, searched: { issues: 1, incidents: 0, pages: 0, people: 0 } };
 
   const [incidents, { pages, lessons }, related] = await Promise.all([
-    findIncidents(area, config),
-    findPages(area),
+    memo(cache, `incidents:${area.name}`, () => findIncidents(area, config)),
+    memo(cache, `pages:${area.name}`, () => findPages(area)),
     searchJql(`component = ${jqlQuote(area.name)} AND key != ${issueKey} AND statusCategory != Done ORDER BY updated DESC`, ['summary', 'status'], [], 20).catch(() => []),
   ]);
 

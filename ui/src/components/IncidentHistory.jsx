@@ -59,7 +59,7 @@ export function RiskBefore({ items }) {
   return (
     <section className={`history ${items.some((r) => r.causedThisIncident) ? 'risk-before' : 'risk-near'}`} aria-label="Risks accepted in this area before this incident">
       <h3 className="section-title">Risk accepted before this incident</h3>
-      <p className="muted small">Changes in this area that shipped in the 30 days before it with a risk accepted. Same area isn't proof of cause: only a “caused by” link is.</p>
+      <p className="muted small">Shipped in this area in the 30 days before. Only a “caused by” link proves cause.</p>
       <ol className="timeline">
         {items.map((r) => (
           <li key={`${r.changeKey}-${r.ack.findingId}-${r.ack.at}`} className="tl-accepted">
@@ -69,8 +69,8 @@ export function RiskBefore({ items }) {
             {r.ack.via ? <span className="muted"> (via {r.ack.via})</span> : null}
             {r.ack.reason && <>: <q>{r.ack.reason}</q></>}
             <span className="block small">
-              Released {fmtDate(r.releasedAt)}, {days(r.daysBefore)} before this incident
-              {r.causedThisIncident ? <strong>; linked as its cause</strong> : '; not linked as its cause'}.
+              Released {fmtDate(r.releasedAt)}, {days(r.daysBefore)} before{' '}
+              <span className={r.causedThisIncident ? 'chip chip-bit' : 'chip'}>{r.causedThisIncident ? 'caused this incident' : 'same area'}</span>
             </span>
           </li>
         ))}
