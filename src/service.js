@@ -67,8 +67,11 @@ async function riskBeforeIncident(ctx) {
   return acceptedBefore(self, changes);
 }
 
-export async function runCheck(issueKey) {
-  const ctx = await gatherContext(issueKey);
+export async function runCheck(issueKey, { cache } = {}) {
+  // acks only need the key: fetch them alongside the context instead of after it
+  const acksP = getVerifiedAcks(issueKey);
+  acksP.catch(() => {}); // incidents/no-area return early without awaiting it
+  const ctx = await gatherContext(issueKey, { cache });
   const history = await incidentHistory(ctx.issue).catch((e) => (console.warn('incident history failed', e.message), []));
   if (isIncident(ctx.issue)) {
     return {
@@ -88,7 +91,7 @@ export async function runCheck(issueKey) {
     return { issueKey, noArea: true, history, issue: { key: ctx.issue.key, summary: ctx.issue.summary, status: ctx.issue.status }, verdict: 'ready', findings: [], searched: ctx.searched };
   }
   // Only acks with a valid signature reach the verdict; the rest are shown as ignored, never silently dropped.
-  const acks = await getVerifiedAcks(issueKey);
+  const acks = await acksP;
   const result = withIntegrity(checkChange(ctx, acks.trusted), acks);
   return {
     issueKey,
@@ -120,7 +123,7 @@ export async function fixFinding(issueKey, findingId, accountId) {
   const done = await applyFix(r._ctx, finding);
   const user = await me(accountId);
   await appendLedger(issueKey, { kind: 'fix', findingId, title: finding.title, level: finding.level, detail: done, by: user.accountId, byName: user.displayName });
-  return publicResult(await runCheck(issueKey));
+  return { ...publicResult(await runCheck(issueKey)), fixed: done }; // `fixed` feeds the panel's confirmation
 }
 
 export async function acknowledgeFinding(issueKey, findingId, reason, accountId, { via = null } = {}) {

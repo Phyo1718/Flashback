@@ -19,7 +19,7 @@ function Evidence({ e }) {
   );
 }
 
-const FindingCard = forwardRef(function FindingCard({ finding: f, mark = '', onHover, busy, onFix, onAck }, ref) {
+const FindingCard = forwardRef(function FindingCard({ finding: f, mark = '', onHover, busy, locked = busy, onFix, onAck }, ref) {
   const [acking, setAcking] = useState(false);
   const [reason, setReason] = useState('');
 
@@ -66,19 +66,19 @@ const FindingCard = forwardRef(function FindingCard({ finding: f, mark = '', onH
           <label className="small" htmlFor={`r-${f.id}`}>Why is this risk acceptable? Your name and reason go into the risk ledger.</label>
           <textarea id={`r-${f.id}`} value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} autoFocus placeholder="e.g. Idempotency key is already enforced by PAY-120" />
           <div className="actions">
-            <button className="btn btn-primary" type="submit" disabled={busy || reason.trim().length < 5}>{busy ? 'Saving…' : 'Accept risk'}</button>
+            <button className="btn btn-primary" type="submit" disabled={locked || reason.trim().length < 5}>{busy ? 'Saving…' : 'Accept risk'}</button>
             <button className="btn btn-subtle" type="button" onClick={() => setAcking(false)}>Cancel</button>
           </div>
         </form>
       ) : (
         <div className="actions">
           {f.fix && (
-            <button className="btn btn-primary" onClick={() => onFix(f)} disabled={busy}>
+            <button className="btn btn-primary" onClick={() => onFix(f)} disabled={locked}>
               {busy ? 'Working…' : f.fix.label}
             </button>
           )}
           {f.canAcknowledge && (
-            <button className="btn btn-subtle" onClick={() => setAcking(true)} disabled={busy}>
+            <button className="btn btn-subtle" onClick={() => setAcking(true)} disabled={locked}>
               Accept risk…
             </button>
           )}

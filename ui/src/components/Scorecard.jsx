@@ -19,7 +19,10 @@ function ShipList({ rows, IssueLink }) {
     <ul className="score-list">
       {rows.map((s) => (
         <li key={s.key} className="small">
-          <IssueLink k={s.key} /> {s.summary} <span className="muted">· {VERDICT[s.verdict] ?? s.verdict} at ship{s.source === 'reconstructed' ? ' (reconstructed)' : ''}</span>
+          <IssueLink k={s.key} /> {s.summary}{' '}
+          <span className="muted" title={s.source === 'reconstructed' ? 'Verdict re-checked as of the release day' : 'Verdict recorded at release'}>
+            · {VERDICT[s.verdict] ?? s.verdict}{s.source === 'reconstructed' ? '*' : ''}
+          </span>
           {s.incidents?.length > 0 && (
             <>
               {' '}→ {s.incidents.map((i, n) => (
@@ -32,6 +35,7 @@ function ShipList({ rows, IssueLink }) {
           )}
         </li>
       ))}
+      {rows.some((s) => s.source === 'reconstructed') && <li className="muted small score-foot">* verdict re-checked as of the release day</li>}
     </ul>
   );
 }
@@ -82,36 +86,58 @@ function Matrix({ matrix, IssueLink }) {
   );
 }
 
+/** Fixed column widths and the drill-down in its own full-width row, so expanding a check never moves the columns. */
 function Checks({ checks, IssueLink }) {
+  const [open, setOpen] = useState(null);
   if (!checks.length) return <p className="muted small">No check fired on these changes.</p>;
   return (
-    <table className="score-checks trend-table">
+    <table className="score-checks">
+      <colgroup>
+        <col />
+        <col className="num-col" />
+        <col className="num-col" />
+        <col className="num-col" />
+      </colgroup>
       <thead>
         <tr>
           <th scope="col">Check</th>
-          <th scope="col">Fired on</th>
-          <th scope="col">Then caused an incident</th>
-          <th scope="col">Hit rate</th>
+          <th scope="col" className="num">Fired</th>
+          <th scope="col" className="num">Led to incident</th>
+          <th scope="col" className="num">Hit rate</th>
         </tr>
       </thead>
-      <tbody>
-        {checks.map((c) => (
-          <tr key={c.checkId}>
-            <th scope="row">
-              <details>
-                <summary>{c.name}</summary>
-                <span className="small block">Went on to cause an incident:</span>
-                <ShipList rows={c.hits} IssueLink={IssueLink} />
-                <span className="small block">No incident followed:</span>
-                <ShipList rows={c.noise} IssueLink={IssueLink} />
-              </details>
-            </th>
-            <td>{c.fired}</td>
-            <td>{c.hits.length}</td>
-            <td>{c.onlyNoise ? <span className="chip">Only noise so far</span> : `${c.precisionPct}%`}</td>
-          </tr>
-        ))}
-      </tbody>
+      {checks.map((c) => {
+        const isOpen = open === c.checkId;
+        return (
+          <tbody key={c.checkId}>
+            <tr>
+              <th scope="row">
+                <button className="disclosure" aria-expanded={isOpen} aria-controls={`chk-${c.checkId}`} onClick={() => setOpen(isOpen ? null : c.checkId)}>
+                  <span className="disclosure-icon" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                  {c.name}
+                </button>
+              </th>
+              <td className="num">{c.fired}</td>
+              <td className="num">{c.hits.length}</td>
+              <td className="num">{c.onlyNoise ? <span className="chip">Only noise</span> : `${c.precisionPct}%`}</td>
+            </tr>
+            {isOpen && (
+              <tr id={`chk-${c.checkId}`} className="score-detail-row">
+                <td colSpan={4}>
+                  <span className="small block">Led to an incident</span>
+                  <ShipList rows={c.hits} IssueLink={IssueLink} />
+                  {c.noise.length > 0 && (
+                    <>
+                      <span className="small block">No incident followed</span>
+                      <ShipList rows={c.noise} IssueLink={IssueLink} />
+                    </>
+                  )}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        );
+      })}
     </table>
   );
 }
@@ -134,7 +160,7 @@ function Outcomes({ outcomes, outcomeDays, IssueLink }) {
                 <React.Fragment key={i.key}>
                   {n > 0 && '; '}
                   <IssueLink k={i.key} /> {days(i.daysAfter)} later{' '}
-                  <span className={i.causedByThisChange ? 'chip chip-bit' : 'chip'}>{i.causedByThisChange ? 'caused by this change' : 'same area, not linked as cause'}</span>
+                  <span className={i.causedByThisChange ? 'chip chip-bit' : 'chip'}>{i.causedByThisChange ? 'caused by this change' : 'same area'}</span>
                 </React.Fragment>
               ))
             ) : (
@@ -147,7 +173,7 @@ function Outcomes({ outcomes, outcomeDays, IssueLink }) {
   );
 }
 
-export function Scorecard({ evaluation, IssueLink }) {
+export function Scorecard({ evaluation, IssueLink, hindsight = null }) {
   const { matrix, recall, precision, checks, summary, text, outcomes, outcomeDays = 30 } = evaluation;
   if (!summary.ships) return null;
   return (
@@ -161,7 +187,7 @@ export function Scorecard({ evaluation, IssueLink }) {
           <span className="hindsight-num">{recall.total ? `${recall.caught}/${recall.total}` : 'n/a'}</span>
           <span className="small">
             <strong>Recall{recall.pct != null ? ` ${recall.pct}%` : ''}</strong>
-            <span className="muted block">incidents whose cause was flagged when it shipped</span>
+            <span className="muted block">incidents whose cause shipped flagged by any check, hygiene included</span>
           </span>
         </div>
         <div className="score-tile">
@@ -172,14 +198,17 @@ export function Scorecard({ evaluation, IssueLink }) {
           </span>
         </div>
       </div>
-      <p className="muted small">
-        A flag with no incident isn't always noise: the team may have been careful because of it. Select a cell to see the changes.
-      </p>
+      {hindsight && recall.total > 0 && hindsight.caught !== recall.caught && (
+        <p className="muted small">
+          Why not {hindsight.caught}/{hindsight.total} like above? Hindsight counts only what past incidents taught; recall also counts hygiene checks like a missing rollback plan.
+        </p>
+      )}
+      <p className="muted small">Select a cell to see the changes. A flag with no incident may mean the team was careful.</p>
       <Matrix matrix={matrix} IssueLink={IssueLink} />
       <h4 className="section-title">Which checks earned their keep</h4>
       <Checks checks={checks} IssueLink={IssueLink} />
       <h4 className="section-title">Accepted risks and what happened next</h4>
-      <p className="muted small">Each accepted risk, with any incident in the same area within {days(outcomeDays)} of release. Same area is a warning sign, not proof: only a “caused by” link says cause.</p>
+      <p className="muted small">Incidents in the same area within {days(outcomeDays)} of release. Only a “caused by” link proves cause.</p>
       <Outcomes outcomes={outcomes} outcomeDays={outcomeDays} IssueLink={IssueLink} />
     </section>
   );

@@ -20,7 +20,7 @@ const IssueLink = ({ k }) => (
   </button>
 );
 
-/** Loads a resolver once per tab visit; `reload(payload)` re-fetches. */
+/** Loads a resolver once, as soon as `active` is true; `reload(payload)` re-fetches. */
 function useResolver(name, active) {
   const [state, setState] = useState({ data: null, error: null, loading: false });
   const loaded = useRef(false);
@@ -84,20 +84,22 @@ function Changes({ state }) {
 }
 
 const KIND = { ack: 'Accepted risk', fix: 'Fixed', release: 'Released', lessons: 'Lessons', integrity: 'Tampered' };
+const RELEASED_AS = { ready: 'Ready', care: 'Ship with care', blocked: 'Blocked' };
 const INTEGRITY = { tampered: 'Changed outside Precedent', unsigned: 'Unsigned' };
 
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 
 /** M13: what happened after an accepted risk shipped (incidents in the same area within 30 days of release). */
 function Outcome({ o }) {
-  if (!o.followedBy.length) return <span className="small muted">Shipped {fmtDate(o.releasedAt)}: no incident in this area within 30 days.</span>;
+  if (!o.followedBy.length) return <span className="small muted">Shipped {fmtDate(o.releasedAt)} · no incident within 30 days</span>;
   return (
     <span className="small">
       <span className="chip chip-bit">Then</span>{' '}
       {o.followedBy.map((i, n) => (
         <React.Fragment key={i.key}>
           {n > 0 && '; '}
-          <IssueLink k={i.key} /> {days(i.daysAfter)} after release{i.causedByThisChange ? ', caused by this change' : ' (same area, not linked as cause)'}
+          <IssueLink k={i.key} /> {days(i.daysAfter)} later{' '}
+          <span className={i.causedByThisChange ? 'chip chip-bit' : 'chip'}>{i.causedByThisChange ? 'caused by this change' : 'same area'}</span>
         </React.Fragment>
       ))}
     </span>
@@ -109,14 +111,14 @@ function Ledger({ state }) {
   if (!state.data.length) return <p className="muted">Nothing recorded yet. Fixes, accepted risks and releases from the issue panel appear here.</p>;
   return (
     <>
-      <p className="muted small">Every fix, accepted risk, release and approved lesson recorded by Precedent in this project, newest first. Precedent only appends, and signs every entry: anything edited outside Precedent is flagged. Accepted risks show any incident in the same area within 30 days of release.</p>
+      <p className="muted small">Newest first. Every entry is signed; anything edited outside Precedent is flagged.</p>
       <ul className="radar-list">
         {state.data.map((e, i) => (
           <li key={`${e.issueKey}-${e.at}-${i}`} className={`radar-row ${e.integrity === 'tampered' ? 'row-tampered' : ''}`}>
             <span className={`chip ledger-kind ledger-${e.kind}`}>{KIND[e.kind] ?? e.kind}</span>
             <span className="radar-main">
               <span className="radar-title">
-                <IssueLink k={e.issueKey} /> {e.kind === 'release' ? `released while ${e.verdict === 'blocked' ? 'blocked' : e.verdict === 'care' ? 'flagged' : 'clear'}` : e.title}
+                <IssueLink k={e.issueKey} /> {e.kind === 'release' ? `released as ${RELEASED_AS[e.verdict] ?? e.verdict}` : e.title}
               </span>
               {e.reason && <span className="small">“{e.reason}”</span>}
               {e.outcome && <Outcome o={e.outcome} />}
@@ -140,31 +142,37 @@ function Ledger({ state }) {
 function Hindsight({ state, onRerun }) {
   if (!state.data) return <Status state={state} what="the replay" />;
   const { caught, total, replays, skipped, at, trend, evaluation } = state.data;
-  const trendEl = (
+  const rerun = (
+    <div className="actions">
+      <span className="muted small">Replayed {fmtDate(at)}.</span>
+      <button className="btn btn-subtle" onClick={onRerun} disabled={state.loading}>
+        {state.loading ? 'Replaying…' : 'Re-run replay'}
+      </button>
+    </div>
+  );
+  const more = (
     <>
       {trend?.weeks?.length ? <RiskTrend trend={trend} /> : null}
-      {evaluation ? <Scorecard evaluation={evaluation} IssueLink={IssueLink} /> : null}
+      {evaluation ? <Scorecard evaluation={evaluation} IssueLink={IssueLink} hindsight={total ? { caught, total } : null} /> : null}
     </>
   );
   if (!total)
     return (
       <>
-        {trendEl}
         <p className="muted">No incidents are linked to changes in this project yet, so there is nothing to replay.</p>
+        {more}
+        {rerun}
       </>
     );
   return (
     <>
-      {trendEl}
       <div className="hindsight-score">
         <span className="hindsight-num">
           {caught}/{total}
         </span>
         <span>
           <strong>Precedent would have flagged {caught} of {total} incident-causing changes</strong>
-          <span className="muted small block">
-            Each change is re-checked using only what was known the day it shipped: earlier incidents, postmortems and runbooks. Generic hygiene (rollback plan, owner) doesn't count.
-          </span>
+          <span className="muted small block">Counting only past incidents, postmortems and runbooks known on the day each one shipped.</span>
         </span>
       </div>
       <ul className="radar-list">
@@ -176,35 +184,38 @@ function Hindsight({ state, onRerun }) {
                 <IssueLink k={r.incident.key} /> {r.incident.summary}
               </span>
             </div>
-            <p className="muted small replay-sub">
-              Caused by <IssueLink k={r.change.key} /> “{r.change.summary}”, shipped {fmtDate(r.change.releasedAt)}.
+            <p className="small replay-sub">
+              {r.caught ? <strong>{r.fired.map((f) => f.title).join(' · ')}</strong> : r.missReason}
             </p>
-            {r.caught ? (
-              r.fired.map((f) => (
-                <div key={f.title} className="replay-finding">
-                  <span className="small">
-                    <strong>{f.title}</strong> {f.detail}
-                  </span>
-                  {f.quotes.length > 0 && (
-                    <ul className="quotes">
-                      {f.quotes.map((q) => (
-                        <li key={q}>“{q}”</li>
+            <p className="muted small replay-sub">
+              Caused by <IssueLink k={r.change.key} /> {r.change.summary} · shipped {fmtDate(r.change.releasedAt)}
+            </p>
+            {(r.caught || r.approximations.length > 0) && (
+              <details className="small replay-more">
+                <summary>Details</summary>
+                {r.caught &&
+                  r.fired.map((f) => (
+                    <div key={f.title} className="replay-finding">
+                      <span>{f.detail}</span>
+                      {f.quotes.length > 0 && (
+                        <ul className="quotes">
+                          {f.quotes.map((q) => (
+                            <li key={q}>“{q}”</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                {r.approximations.length > 0 && (
+                  <>
+                    <span className="muted block">How this was reconstructed:</span>
+                    <ul className="muted">
+                      {r.approximations.map((a) => (
+                        <li key={a}>{a}</li>
                       ))}
                     </ul>
-                  )}
-                </div>
-              ))
-            ) : (
-              <p className="small replay-finding">{r.missReason}</p>
-            )}
-            {r.approximations.length > 0 && (
-              <details className="small muted">
-                <summary>How this was reconstructed</summary>
-                <ul>
-                  {r.approximations.map((a) => (
-                    <li key={a}>{a}</li>
-                  ))}
-                </ul>
+                  </>
+                )}
               </details>
             )}
           </li>
@@ -215,12 +226,8 @@ function Hindsight({ state, onRerun }) {
           Not replayed: {skipped.map((s) => `${s.incidentKey} (${s.reason.toLowerCase()})`).join(', ')}.
         </p>
       )}
-      <div className="actions">
-        <span className="muted small">Replayed {fmtDate(at)}.</span>
-        <button className="btn btn-subtle" onClick={onRerun} disabled={state.loading}>
-          {state.loading ? 'Replaying…' : 'Re-run replay'}
-        </button>
-      </div>
+      {more}
+      {rerun}
     </>
   );
 }
@@ -228,9 +235,10 @@ function Hindsight({ state, onRerun }) {
 export default function Radar() {
   const [tab, setTab] = useState('changes');
   const tabRefs = useRef({});
-  const [changes] = useResolver('radarChanges', tab === 'changes');
-  const [ledger] = useResolver('radarLedger', tab === 'ledger');
-  const [replay, reloadReplay] = useResolver('radarReplay', tab === 'hindsight');
+  // All three load in parallel on open, so switching tabs is instant instead of a fresh wait each time.
+  const [changes] = useResolver('radarChanges', true);
+  const [ledger] = useResolver('radarLedger', true);
+  const [replay, reloadReplay] = useResolver('radarReplay', true);
 
   const onKey = (e) => {
     const i = TABS.findIndex((t) => t.id === tab);
@@ -243,7 +251,7 @@ export default function Radar() {
   return (
     <div className="pc radar">
       {/* Jira already renders the page title ("Release Radar"); no second heading */}
-      <p className="muted small radar-intro">What the team already knows about every change in flight, who accepted which risk, and how Precedent would have done on past incidents.</p>
+      <p className="muted small radar-intro">Every open change by risk, who accepted which risk, and how Precedent did on past incidents.</p>
       <div role="tablist" aria-label="Release Radar" className="tabs" onKeyDown={onKey}>
         {TABS.map((t) => (
           <button

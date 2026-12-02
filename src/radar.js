@@ -19,9 +19,10 @@ const MAX_SHIPS = 25; // risk trend: most recently resolved changes; recorded on
 export async function radarChanges(projectKey) {
   const jql = `project = ${jqlQuote(projectKey)} AND statusCategory != Done AND issuetype not in subTaskIssueTypes() AND (labels is EMPTY OR labels != "precedent-stale") ORDER BY updated DESC`;
   const issues = await searchJql(jql, ['summary'], [], MAX_CHANGES);
+  const cache = new Map(); // shared area lookups across the batch
   const rows = await Promise.all(
     issues.map((i) =>
-      runCheck(i.key)
+      runCheck(i.key, { cache })
         .then((r) => (r.incident ? null : changeRow(r)))
         .catch((e) => ({ key: i.key, summary: i.fields?.summary, verdict: null, mustCount: 0, openCount: 0, error: e.message })),
     ),
@@ -152,8 +153,9 @@ export async function radarReplay(projectKey, { refresh = false } = {}) {
   }
   // one gatherContext per change, shared by the replay and the trend
   const ctxs = new Map();
+  const cache = new Map();
   const ctxOf = (key) => {
-    if (!ctxs.has(key)) ctxs.set(key, gatherContext(key));
+    if (!ctxs.has(key)) ctxs.set(key, gatherContext(key, { cache }));
     return ctxs.get(key);
   };
   const [pairs, ships] = await Promise.all([causedIncidents(projectKey), shippedPoints(projectKey, ctxOf)]);
