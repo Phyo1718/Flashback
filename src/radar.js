@@ -1,7 +1,8 @@
 import { runCheck } from './service.js';
 import { gatherContext, searchJql, jqlQuote, SYNTH } from './data/gather.js';
 import { jira, route } from './data/http.js';
-import { getConfig, getLedger, getReplayCache, setReplayCache } from './store.js';
+import { getConfig, getReplayCache, setReplayCache } from './store.js';
+import { LEDGER_PROP, ledgerEntries } from './engine/ledger.js';
 import { replayIncident, summariseReplays } from './engine/replay.js';
 import { byRisk, changeRow, ledgerForProject, replayRow } from './engine/radar.js';
 
@@ -23,8 +24,12 @@ export async function radarChanges(projectKey) {
   return { changes: byRisk(rows.filter(Boolean)), limit: MAX_CHANGES };
 }
 
+/** Every ledger in the project via the indexed lastTs (jira:entityProperty). Runs asUser: only browsable issues. */
 export async function radarLedger(projectKey) {
-  return ledgerForProject(await getLedger(), projectKey).slice(0, 200);
+  const jql = `project = ${jqlQuote(projectKey)} AND precedentLedgerTs > 0 ORDER BY updated DESC`;
+  const issues = await searchJql(jql, ['summary'], [LEDGER_PROP], 100);
+  const entries = issues.flatMap((i) => ledgerEntries(i.key, i.properties?.[LEDGER_PROP])).sort((a, b) => (a.at < b.at ? 1 : -1));
+  return ledgerForProject(entries, projectKey).slice(0, 200);
 }
 
 /** When the change shipped: the labelled synthetic date on demo data, else Jira's resolution date. */

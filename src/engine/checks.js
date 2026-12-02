@@ -1,3 +1,4 @@
+import { runbookStatus } from './runbook.js';
 // Each check is a pure function (ctx) => finding | finding[] | null.
 // ctx is built by gatherContext() (live data) or asOf() (Hindsight replay); see ./context.js for the shape.
 
@@ -81,15 +82,13 @@ export function activeFire(ctx) {
 
 /** #4 Stale runbook — a runbook for this area wasn't reviewed since the last incident, or in staleDays. */
 export function staleRunbook(ctx) {
-  const lastIncident = ctx.incidents.filter((i) => i.occurredAt <= ctx.now).map((i) => i.occurredAt).sort().at(-1);
   const tasks = subtaskTitles(ctx.issue);
   const stale = ctx.pages
     .filter((p) => p.kind === 'runbook')
     .filter((p) => !tasks.some((t) => t.includes(p.title.toLowerCase())))
     .map((p) => {
-      const age = daysBetween(p.lastReviewedAt, ctx.now);
-      const beforeIncident = lastIncident && p.lastReviewedAt < lastIncident;
-      return age > ctx.config.staleDays || beforeIncident ? { ...p, age, beforeIncident } : null;
+      const { stale, age, beforeIncident } = runbookStatus(p, ctx.incidents, ctx.config, ctx.now);
+      return stale ? { ...p, age, beforeIncident } : null;
     })
     .filter(Boolean);
   if (!stale.length) return null;

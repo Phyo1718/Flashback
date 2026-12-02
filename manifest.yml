@@ -19,6 +19,25 @@ modules:
         function: resolver
       title: Release Radar
       icon: resource:icons;precedent.svg
+  confluence:contentBylineItem:
+    - key: precedent-byline
+      resource: ui
+      resolver:
+        function: resolver
+      title: Precedent
+      tooltip: Precedent runbook check
+      icon: resource:icons;precedent.svg
+      viewportSize: large
+      dynamicProperties:
+        function: byline-properties
+  jira:entityProperty:
+    - key: precedent-ledger-index
+      entityType: issue
+      propertyKey: precedent.ledger
+      values:
+        - path: lastTs
+          type: number
+          searchAlias: precedentLedgerTs
   rovo:agent:
     - key: precedent-agent
       name: Precedent
@@ -119,6 +138,8 @@ modules:
       handler: index.handler
     - key: validator
       handler: index.validateRelease
+    - key: byline-properties
+      handler: index.bylineProperties
     - key: rovo-check
       handler: rovo.checkChangeTool
     - key: rovo-explain

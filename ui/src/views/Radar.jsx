@@ -88,7 +88,7 @@ function Ledger({ state }) {
   if (!state.data.length) return <p className="muted">Nothing recorded yet. Fixes, accepted risks and releases from the issue panel appear here.</p>;
   return (
     <>
-      <p className="muted small">Every fix, accepted risk and release recorded by Precedent in this project, newest first. Entries are never edited.</p>
+      <p className="muted small">Every fix, accepted risk and release recorded by Precedent in this project, newest first. Precedent only appends; it never rewrites an entry.</p>
       <ul className="radar-list">
         {state.data.map((e, i) => (
           <li key={`${e.issueKey}-${e.at}-${i}`} className="radar-row">
