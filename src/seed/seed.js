@@ -246,8 +246,10 @@ const steps = {
       if (inc.causedBy) {
         await jira.post(route`/rest/api/3/issueLink`, {
           type: { name: state.causeLinkType },
-          inwardIssue: { key },
-          outwardIssue: { key: state.keys[inc.causedBy] },
+          // Jira's API is inverted: inwardIssue gets the *outward* phrase. This makes the incident read
+          // "is caused by PAY-x" (verified on the demo site; the engine itself is direction-agnostic).
+          inwardIssue: { key: state.keys[inc.causedBy] },
+          outwardIssue: { key },
         }).catch((e) => console.warn('link failed', e.message));
       }
       await transitionTo(key, toDone).catch((e) => console.warn('resolve failed', key, e.message));

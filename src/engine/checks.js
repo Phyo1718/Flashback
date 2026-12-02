@@ -85,7 +85,7 @@ export function staleRunbook(ctx) {
   const p = stale[0];
   return {
     checkId: 'stale-runbook',
-    title: `Runbook "${p.title}" is out of date`,
+    title: `Runbook "${p.title.replace(/^runbook\s*[:\-–]\s*/i, '') || p.title}" is out of date`,
     detail: p.beforeIncident
       ? `Last reviewed ${p.age} days ago, before the most recent incident in ${ctx.area.name}. Whoever is on call for this release may follow outdated steps.`
       : `Last reviewed ${p.age} days ago (limit ${ctx.config.staleDays}).`,

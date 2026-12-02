@@ -3,6 +3,7 @@ import { checkChange } from './engine/checkChange.js';
 import { getAcks, addAck, appendLedger, getLedger } from './store.js';
 import { applyFix, releaseIssue } from './fixes.js';
 import { jira, route } from './data/http.js';
+import { causingChangeKeys, summariseLedger, isIncident } from './engine/backlink.js';
 
 // Service layer: the single entry point used by the issue panel, Release Radar, workflow validator,
 // Rovo actions and MCP tools. Everything goes through runCheck → checkChange.
@@ -25,14 +26,29 @@ function mapData(ctx) {
   };
 }
 
+/** On an incident: what Precedent recorded on the change(s) that caused it, before they shipped. */
+async function incidentHistory(issue) {
+  const keys = causingChangeKeys(issue.links).slice(0, 5);
+  if (!keys.length) return [];
+  const out = await Promise.all(
+    keys.map(async (key) => summariseLedger(key, await getLedger(key), issue.links.find((l) => l.key === key)?.summary ?? null)),
+  );
+  return out.filter(Boolean);
+}
+
 export async function runCheck(issueKey) {
   const ctx = await gatherContext(issueKey);
+  const history = await incidentHistory(ctx.issue).catch((e) => (console.warn('incident history failed', e.message), []));
+  if (isIncident(ctx.issue)) {
+    return { issueKey, incident: true, history, issue: { key: ctx.issue.key, summary: ctx.issue.summary, status: ctx.issue.status }, verdict: 'ready', findings: [], searched: ctx.searched };
+  }
   if (!ctx.area) {
-    return { issueKey, noArea: true, issue: { key: ctx.issue.key, summary: ctx.issue.summary, status: ctx.issue.status }, verdict: 'ready', findings: [], searched: ctx.searched };
+    return { issueKey, noArea: true, history, issue: { key: ctx.issue.key, summary: ctx.issue.summary, status: ctx.issue.status }, verdict: 'ready', findings: [], searched: ctx.searched };
   }
   const result = checkChange(ctx, await getAcks(issueKey));
   return {
     issueKey,
+    history,
     issue: { key: ctx.issue.key, summary: ctx.issue.summary, status: ctx.issue.status, statusCategory: ctx.issue.statusCategory },
     ...result,
     map: mapData(ctx),
