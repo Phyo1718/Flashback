@@ -10,6 +10,7 @@ import { checkChange } from './engine/checkChange.js';
 import { buildTrend, lastRelease } from './engine/trend.js';
 import { evaluate, acceptedOutcomes, releaseDateOf, OUTCOME_DAYS } from './engine/eval.js';
 import { NOT_STALE_JQL } from './engine/labels.js';
+import { buildTimeline, snapshotOf, fitResult } from './engine/flashback.js';
 
 // Release Radar (project page): every open change by risk, the project's ledger, and Hindsight replay.
 // All of it goes through the same runCheck/checkChange as the issue panel.
@@ -128,7 +129,8 @@ async function shippedPoints(projectKey, ctxOf) {
       if (!releasedAt) return null;
       const ctx = await ctxOf(i.key).catch(() => null);
       if (!ctx && !recorded) return null;
-      const past = ctx ? checkChange(asOf(ctx, releasedAt)) : null;
+      const ctxAt = ctx ? asOf(ctx, releasedAt) : null;
+      const past = ctxAt ? checkChange(ctxAt) : null;
       return {
         key: i.key,
         summary,
@@ -138,7 +140,9 @@ async function shippedPoints(projectKey, ctxOf) {
         checks: recorded?.checks ?? past?.findings.map((f) => f.checkId) ?? [],
         area: ctx?.area?.name ?? null,
         ackEntries: entries.filter((e) => e.kind === 'ack'),
-        areaIncidents: (ctx?.incidents ?? []).map(({ key, summary: s, occurredAt, causedBy }) => ({ key, summary: s, occurredAt, causedBy: causedBy ?? [] })),
+        areaIncidents: (ctx?.incidents ?? []).map(({ key, summary: s, occurredAt, causedBy, serious }) => ({ key, summary: s, occurredAt, causedBy: causedBy ?? [], serious: !!serious })),
+        // R2 time scrubber: the as-of map + findings, only where there is something to show (keeps the cache small)
+        snapshot: past?.findings.length ? snapshotOf(ctxAt, past) : null,
         synthetic: !!i.properties?.[SYNTH],
       };
     }),
@@ -150,7 +154,7 @@ async function shippedPoints(projectKey, ctxOf) {
 export async function radarReplay(projectKey, { refresh = false } = {}) {
   if (!refresh) {
     const cached = await getReplayCache(projectKey);
-    if (cached?.evaluation) return cached; // caches from before M13 have no scorecard: rebuild once
+    if (cached?.evaluation && cached?.timeline) return cached; // older caches lack the scorecard / timeline: rebuild once
   }
   // one gatherContext per change, shared by the replay and the trend
   const ctxs = new Map();
@@ -181,7 +185,8 @@ export async function radarReplay(projectKey, { refresh = false } = {}) {
   const trend = buildTrend(ships, incidents, { now: new Date().toISOString() });
   const synthetic = ships.some((s) => s.synthetic) || pairs.some((p) => p.synthetic);
   const evaluation = { ...evaluate(ships, pairs, { synthetic, limit: MAX_SHIPS }), outcomes: acceptedOutcomes(ships), outcomeDays: OUTCOME_DAYS };
-  const result = { at: new Date().toISOString(), caught, total, replays, skipped, trend, evaluation };
+  const timeline = buildTimeline(ships, replays, { now: new Date().toISOString() });
+  const result = fitResult({ at: new Date().toISOString(), caught, total, replays, skipped, trend, evaluation, timeline });
   await setReplayCache(projectKey, result);
   return result;
 }

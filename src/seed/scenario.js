@@ -21,11 +21,11 @@ export const SYNTH_NOTE = '— Synthetic demo data created by Flashback.';
 
 // Changes that later caused incidents (released, Done). `id` is a local reference used for linking.
 export const CAUSING_CHANGES = [
-  { id: 'c-pool', area: core, releasedDaysAgo: 201, summary: 'Shrink waiting-room server pool to cut cloud costs', description: 'Reduce the virtual queue pool from 40 to 16 instances outside on-sale hours.\n\nRollback: revert autoscaling policy queue-pool.', watchOwner: true },
-  { id: 'c-sdk', area: core, releasedDaysAgo: 121, summary: 'Upgrade venue seat-map SDK to v3', description: 'Bump seatmap-sdk to 3.0 for the new stadium layouts.' },
-  { id: 'c-batch', area: tickets, releasedDaysAgo: 71, summary: 'Generate QR tickets in a nightly batch job', description: 'Move QR ticket generation from the purchase request to an asynchronous nightly job with a queue.' },
-  { id: 'c-replay', area: core, releasedDaysAgo: 41, summary: 'Release expired seat holds automatically', description: 'When a fan\'s seat hold expires, put the seat straight back on sale.' },
-  { id: 'c-round', area: tickets, releasedDaysAgo: 16, summary: 'Show event start times in the venue time zone', description: 'Format ticket start times using the venue time zone instead of the server time zone.' },
+  { id: 'c-pool', area: core, releasedDaysAgo: 206, summary: 'Shrink waiting-room server pool to cut cloud costs', description: 'Reduce the virtual queue pool from 40 to 16 instances outside on-sale hours.\n\nRollback: revert autoscaling policy queue-pool.', watchOwner: true },
+  { id: 'c-sdk', area: core, releasedDaysAgo: 125, summary: 'Upgrade venue seat-map SDK to v3', description: 'Bump seatmap-sdk to 3.0 for the new stadium layouts.' },
+  { id: 'c-batch', area: tickets, releasedDaysAgo: 76, summary: 'Generate QR tickets in a nightly batch job', description: 'Move QR ticket generation from the purchase request to an asynchronous nightly job with a queue.' },
+  { id: 'c-replay', area: core, releasedDaysAgo: 47, summary: 'Release expired seat holds automatically', description: 'When a fan\'s seat hold expires, put the seat straight back on sale.' },
+  { id: 'c-round', area: tickets, releasedDaysAgo: 19, summary: 'Show event start times in the venue time zone', description: 'Format ticket start times using the venue time zone instead of the server time zone.' },
 ];
 
 export const INCIDENTS = [
@@ -33,8 +33,8 @@ export const INCIDENTS = [
   { id: 'i-timeout', area: tickets, daysAgo: 300, hours: 3, priority: 'High', summary: 'Ticket app timed out at stadium gates', causedBy: null,
     lessons: ['Any async ticket job must alert when its queue or dead-letter queue grows.', 'E-ticket changes need a feature flag so they can be switched off without a deploy.'] },
   { id: 'i-latency', area: core, daysAgo: 200, hours: 5, priority: 'High', summary: 'On-sale queue crashed, 80,000 fans lost their place in line', causedBy: 'c-pool', lessons: null },
-  { id: 'i-sdk', area: core, daysAgo: 120, hours: 2, priority: 'Highest', summary: 'Seat map blank for all stadium shows after SDK upgrade', causedBy: 'c-sdk',
-    lessons: ['Canary every seat-map SDK upgrade to 5% of traffic before full rollout.', 'Pin SDK versions in the lockfile; never float a major version.'] },
+  { id: 'i-sdk', area: core, daysAgo: 120, hours: 2, priority: 'Highest', summary: 'Seat map showed sold seats as free after SDK upgrade', causedBy: 'c-sdk',
+    lessons: ['Any change to seat availability must be load-tested at on-sale traffic before release.', 'Roll out seat changes to 5% of fans first, with a switch to turn them off.'] },
   { id: 'i-stuck', area: tickets, daysAgo: 70, hours: 6, priority: 'Highest', summary: '4,000 fans had no QR tickets for 6 hours', causedBy: 'c-batch',
     lessons: ['Nightly ticket jobs must page on-call when the dead-letter queue is not empty.', 'Document manual re-run steps in the e-tickets runbook.'] },
   { id: 'i-double', area: core, daysAgo: 40, hours: 4, priority: 'Highest', summary: 'Same seat sold to two fans: 312 duplicate tickets at the gate', causedBy: 'c-replay',

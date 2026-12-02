@@ -45,6 +45,13 @@ by"), the incident shows the whole story: _checked on 2 Dec, Maya accepted "runb
 released with verdict Ready_. An optional workflow validator blocks the shipping transition while a must-fix is open,
 and fails open if Flashback itself errors.
 
+**The Flashback timeline** opens the Release Radar: the project's history as a seismograph, with releases as ticks
+coloured by the verdict they had when they shipped, incidents as quakes, and arcs from each incident to the release that
+caused it. Drag the handle (or press ▶ Play, or use ←/→) back to any day and the blast map rebuilds with only what the
+team knew that day: before "Same seat sold to two fans", the release that caused it was already flagged, quoting the
+earlier postmortem ("Any change to seat availability must be load-tested at on-sale traffic"). A running counter shows
+how many incidents Flashback would have warned about so far.
+
 **Release Radar** (project page, next to Board and List) has three tabs: every open change sorted by risk, the project's
 ledger (who fixed or accepted what, and why), and **Replay**. Replay re-runs the checks on the changes that
 caused past incidents, using only the data that existed before each release, and shows which incidents would have been

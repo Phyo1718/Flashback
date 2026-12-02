@@ -4,12 +4,13 @@ import { call } from '../api.js';
 import { Verdict } from '../components/Verdict.jsx';
 import { RiskTrend } from '../components/RiskTrend.jsx';
 import { Scorecard } from '../components/Scorecard.jsx';
+import { Scrubber } from '../components/Scrubber.jsx';
 
 // Release Radar (project page): open changes by risk, the project's ledger, and Hindsight replay.
 const TABS = [
+  { id: 'hindsight', label: 'Flashback' },
   { id: 'changes', label: 'Changes by risk' },
   { id: 'ledger', label: 'Ledger' },
-  { id: 'hindsight', label: 'Replay' },
 ];
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -139,9 +140,10 @@ function Ledger({ state }) {
   );
 }
 
-function Hindsight({ state, onRerun }) {
+function Hindsight({ state, onRerun, openChanges }) {
   if (!state.data) return <Status state={state} what="the replay" />;
-  const { caught, total, replays, skipped, at, trend, evaluation } = state.data;
+  const { caught, total, replays, skipped, at, trend, evaluation, timeline } = state.data;
+  const scrubber = timeline?.events?.length ? <Scrubber timeline={timeline} IssueLink={IssueLink} openChanges={openChanges} /> : null;
   const rerun = (
     <div className="actions">
       <span className="muted small">Replayed {fmtDate(at)}.</span>
@@ -152,13 +154,19 @@ function Hindsight({ state, onRerun }) {
   );
   const more = (
     <>
-      {trend?.weeks?.length ? <RiskTrend trend={trend} /> : null}
+      {trend?.weeks?.length ? (
+        <details className="trend-more">
+          <summary>Risk at ship, week by week</summary>
+          <RiskTrend trend={trend} />
+        </details>
+      ) : null}
       {evaluation ? <Scorecard evaluation={evaluation} IssueLink={IssueLink} hindsight={total ? { caught, total } : null} /> : null}
     </>
   );
   if (!total)
     return (
       <>
+        {scrubber}
         <p className="muted">No incidents are linked to changes in this project yet, so there is nothing to replay.</p>
         {more}
         {rerun}
@@ -166,6 +174,7 @@ function Hindsight({ state, onRerun }) {
     );
   return (
     <>
+      {scrubber}
       <div className="hindsight-score">
         <span className="hindsight-num">
           {caught}/{total}
@@ -233,7 +242,7 @@ function Hindsight({ state, onRerun }) {
 }
 
 export default function Radar() {
-  const [tab, setTab] = useState('changes');
+  const [tab, setTab] = useState('hindsight');
   const tabRefs = useRef({});
   // All three load in parallel on open, so switching tabs is instant instead of a fresh wait each time.
   const [changes] = useResolver('radarChanges', true);
@@ -251,7 +260,7 @@ export default function Radar() {
   return (
     <div className="pc radar">
       {/* Jira already renders the page title ("Release Radar"); no second heading */}
-      <p className="muted small radar-intro">Every open change by risk, who accepted which risk, and how Flashback did on past incidents.</p>
+      <p className="muted small radar-intro">Replay your incident history, then see every open change by risk and who accepted which risk.</p>
       <div role="tablist" aria-label="Release Radar" className="tabs" onKeyDown={onKey}>
         {TABS.map((t) => (
           <button
@@ -272,7 +281,7 @@ export default function Radar() {
       <section role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="radar-panel">
         {tab === 'changes' && <Changes state={changes} />}
         {tab === 'ledger' && <Ledger state={ledger} />}
-        {tab === 'hindsight' && <Hindsight state={replay} onRerun={() => reloadReplay({ refresh: true })} />}
+        {tab === 'hindsight' && <Hindsight state={replay} onRerun={() => reloadReplay({ refresh: true })} openChanges={changes.data?.changes ?? []} />}
       </section>
     </div>
   );
