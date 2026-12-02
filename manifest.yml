@@ -12,6 +12,13 @@ modules:
       resolver:
         function: resolver
       title: Precedent
+  jira:projectPage:
+    - key: precedent-radar
+      resource: ui
+      resolver:
+        function: resolver
+      title: Release Radar
+      icon: resource:icons;precedent.svg
   jira:workflowValidator:
     - key: precedent-release-validator
       name: Precedent release check

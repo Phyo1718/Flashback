@@ -218,4 +218,36 @@ button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2
 .steps { margin: 6px 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 2px; }
 
 /* last, so it wins over every animation above */
+/* Release Radar (project page) */
+.radar { max-width: 880px; padding: 8px 4px 24px; }
+.radar-intro { margin: 0; }
+.block { display: block; }
+.tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--border); }
+.tab { font: inherit; font-weight: 500; background: none; border: 0; padding: 6px 10px; margin-bottom: -2px; border-bottom: 2px solid transparent; color: var(--subtle); cursor: pointer; }
+.tab:hover { color: var(--text); }
+.tab-active { color: var(--link); border-bottom-color: var(--link); }
+.tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.radar-panel { display: flex; flex-direction: column; gap: 10px; }
+.radar-panel > p { margin: 0; }
+.radar-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.radar-row { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.radar-verdict { flex: none; width: 118px; }
+.radar-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.radar-title { font-weight: 500; }
+.issue-key { font-weight: 600; }
+.radar-row > .chip { flex: none; white-space: nowrap; }
+.ledger-kind { flex: none; width: 104px; text-align: center; }
+.ledger-ack { background: var(--accent-bg); color: var(--accent); }
+.ledger-fix { background: var(--ok-bg); color: var(--ok); }
+.hindsight-score { display: flex; align-items: center; gap: 16px; padding: 14px 16px; background: var(--sunken); border-radius: 8px; }
+.hindsight-num { font-size: 32px; line-height: 36px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.replay { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); display: flex; flex-direction: column; gap: 4px; }
+.replay-caught { border-color: var(--ds-border-success, #22a06b); }
+.replay-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.replay-sub, .replay-finding { margin: 0; }
+.chip-caught { background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+.chip-missed { background: var(--neutral-bg); color: var(--subtle); font-weight: 600; }
+.replay details ul { margin: 4px 0 0; padding-left: 18px; }
+@media (max-width: 560px) { .radar-row { flex-wrap: wrap; } .radar-verdict, .ledger-kind { width: auto; } }
+
 @media (prefers-reduced-motion: reduce) { .ring, .spoke, .node { animation: none; opacity: 1; } .ripple, .popover { animation: none; } .node *, .node-pos, .spoke, .finding, .accepted-row { transition: none; } .st-must :is(circle, path, rect), .sk { animation: none; } }

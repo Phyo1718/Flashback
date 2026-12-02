@@ -42,8 +42,11 @@ by"), the incident shows the whole story: _checked on 2 Dec, Maya accepted "runb
 released with verdict Ready_. An optional workflow validator blocks the shipping transition while a must-fix is open,
 and fails open if Precedent itself errors.
 
-**Hindsight replay** re-runs the checks on the changes that caused past incidents, using only the data that existed
-before each release, to show which incidents would have been flagged.
+**Release Radar** (project page, next to Board and List) has three tabs: every open change sorted by risk, the project's
+ledger (who fixed or accepted what, and why), and **Hindsight replay**. Hindsight re-runs the checks on the changes that
+caused past incidents, using only the data that existed before each release, and shows which incidents would have been
+flagged, with the quoted lessons, or an honest reason for a miss. Only checks based on what the team already knew
+count, not generic hygiene.
 
 ## Architecture
 
@@ -82,10 +85,12 @@ ledger entries are cleared, and the Confluence space is reused. Tip for a clean 
 
 - The seeded hero change is **Blocked: 1 must-fix + 2 to review**. The search covers 3 incidents, 3 pages and the
   owner of `checkout-api`.
+- **Hindsight: 4 of 5** incident-causing changes would have been flagged. The miss is the first incident in
+  `checkout-api`: there was nothing earlier to learn from.
 - Full loop verified on the demo site: Blocked → fix → fix → acknowledge → Ready → released, and the follow-up
   incident shows the recorded history.
-- 24 tests: verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
-  backlink, release gate, map ↔ finding links, post-release wording, reset scope.
+- 27 tests: verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
+  backlink, release gate, map ↔ finding links, post-release wording, reset scope, Radar ordering and ledger scope.
 
 ## Data and privacy
 
