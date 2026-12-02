@@ -1,62 +1,74 @@
-import { kvs, WhereConditions } from '@forge/kvs';
+import { kvs } from '@forge/kvs';
 import { DEFAULT_CONFIG } from './engine/checkChange.js';
+import { LEDGER_PROP, ACKS_PROP, appendEntry, ledgerEntries } from './engine/ledger.js';
+import { jira, jiraApp, route } from './data/http.js';
 
-// Key design (prefix-queryable):
-//   config                      -> team settings (levels, windows, incident JQL, project keys)
-//   ack:{issueKey}              -> { [findingId]: { by, byName, at, reason, title, level } }
-//   ledger:{issueKey}:{ts}      -> immutable ledger entry (ack / fix / release)
-//   seed                        -> demo seeding state
-//   replay:project:{projectKey} -> cached Hindsight replay { at, caught, total, replays }
+// Shared state lives in Jira, not Forge KVS: KVS is per installation, and Precedent runs under both the Jira
+// installation (panel, Radar, validator, admin) and the Confluence one (Rovo, MCP, byline). Jira is the one store
+// every entry point can read.
+//   Forge app property  precedent-config      -> team settings (levels, windows, incident JQL, area mapping, demo keys)
+//   issue property      precedent.acks        -> { [findingId]: { by, byName, at, reason, title, level } }
+//   issue property      precedent.ledger      -> { lastAt, lastTs, dropped, entries[] } (ack / fix / release), lastTs indexed for JQL
+// Writes go asApp (a viewer may accept a risk without edit rights; access was checked by runCheck asUser first).
+// Reads keep the invocation's identity, so users only see ledgers of issues they can browse.
+// KVS keeps Jira-only state: seed progress and the Release Radar replay cache.
+
+const CONFIG_PROP = 'precedent-config';
+const notFound = (e) => e?.status === 404;
+
+async function readAppConfig() {
+  try {
+    const res = await jiraApp.get(route`/rest/forge/1/app/properties/${CONFIG_PROP}`);
+    // Forge app properties come back with the value as a JSON string
+    const v = res?.value;
+    return (typeof v === 'string' ? JSON.parse(v) : v) ?? {};
+  } catch (e) {
+    if (!notFound(e)) throw e;
+  }
+  // One-time migration from pre-M8 KVS config (exists only in the Jira installation's KVS)
+  const legacy = await kvs.get('config');
+  if (legacy) await jiraApp.put(route`/rest/forge/1/app/properties/${CONFIG_PROP}`, legacy);
+  return legacy ?? {};
+}
 
 export async function getConfig() {
-  const stored = (await kvs.get('config')) ?? {};
+  const stored = await readAppConfig();
   return { ...DEFAULT_CONFIG, ...stored, levels: { ...DEFAULT_CONFIG.levels, ...stored.levels } };
 }
-export const setConfig = async (patch) => kvs.set('config', { ...((await kvs.get('config')) ?? {}), ...patch });
+export const setConfig = async (patch) => jiraApp.put(route`/rest/forge/1/app/properties/${CONFIG_PROP}`, { ...(await readAppConfig()), ...patch });
 
-export const getAcks = async (issueKey) => (await kvs.get(`ack:${issueKey}`)) ?? {};
+async function readIssueProp(issueKey, prop, client = jira) {
+  try {
+    return (await client.get(route`/rest/api/3/issue/${issueKey}/properties/${prop}`))?.value ?? null;
+  } catch (e) {
+    if (notFound(e)) return null;
+    throw e;
+  }
+}
+
+export const getAcks = async (issueKey) => (await readIssueProp(issueKey, ACKS_PROP)) ?? {};
 
 export async function addAck(issueKey, findingId, entry) {
-  const acks = await getAcks(issueKey);
+  const acks = (await readIssueProp(issueKey, ACKS_PROP, jiraApp)) ?? {};
   acks[findingId] = entry;
-  await kvs.set(`ack:${issueKey}`, acks);
+  await jiraApp.put(route`/rest/api/3/issue/${issueKey}/properties/${ACKS_PROP}`, acks);
   await appendLedger(issueKey, { kind: 'ack', findingId, ...entry });
 }
 
 export async function appendLedger(issueKey, entry) {
   const at = entry.at ?? new Date().toISOString();
-  // zero-padded ms timestamp keeps keys sortable
-  await kvs.set(`ledger:${issueKey}:${String(Date.parse(at)).padStart(15, '0')}`, { issueKey, ...entry, at });
+  const doc = await readIssueProp(issueKey, LEDGER_PROP, jiraApp);
+  await jiraApp.put(route`/rest/api/3/issue/${issueKey}/properties/${LEDGER_PROP}`, appendEntry(doc, { ...entry, at }));
 }
 
-export async function getLedger(issueKey) {
-  const prefix = issueKey ? `ledger:${issueKey}:` : 'ledger:';
-  const out = [];
-  let cursor;
-  do {
-    let q = kvs.query().where('key', WhereConditions.beginsWith(prefix)).limit(100);
-    if (cursor) q = q.cursor(cursor);
-    const page = await q.getMany();
-    out.push(...page.results.map((r) => r.value));
-    cursor = page.nextCursor;
-  } while (cursor);
-  return out.sort((a, b) => (a.at < b.at ? 1 : -1));
-}
+/** One issue's ledger, newest first. */
+export const getLedger = async (issueKey) => ledgerEntries(issueKey, await readIssueProp(issueKey, LEDGER_PROP));
 
-/** True if a KVS key holds data for exactly this issue. Trailing ':' keeps PAY-4 from matching PAY-40. */
-export const ownsKey = (issueKey, kvsKey) => kvsKey === `ack:${issueKey}` || kvsKey.startsWith(`ledger:${issueKey}:`);
-
-/** Remove an issue's acknowledgements and ledger entries (used only when resetting the demo). */
+/** Remove an issue's acknowledgements and ledger (used only when resetting the demo). */
 export async function clearIssueData(issueKey) {
-  await kvs.delete(`ack:${issueKey}`);
-  let cursor;
-  do {
-    let q = kvs.query().where('key', WhereConditions.beginsWith(`ledger:${issueKey}:`)).limit(100);
-    if (cursor) q = q.cursor(cursor);
-    const page = await q.getMany();
-    for (const r of page.results.filter((x) => ownsKey(issueKey, x.key))) await kvs.delete(r.key);
-    cursor = page.nextCursor;
-  } while (cursor);
+  for (const prop of [ACKS_PROP, LEDGER_PROP]) {
+    await jiraApp.del(route`/rest/api/3/issue/${issueKey}/properties/${prop}`).catch((e) => (notFound(e) ? null : Promise.reject(e)));
+  }
 }
 
 export const getSeed = async () => (await kvs.get('seed')) ?? null;

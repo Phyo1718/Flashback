@@ -47,7 +47,7 @@ async function withAccess(payload, context, issueKey, fn) {
 /** Never throw at the agent: return a readable error object instead. */
 const tool = (name, fn) => async (payload, context) => {
   try {
-    console.log(`rovo tool ${name}`, { inputs: Object.keys(payload ?? {}), hasAccount: !!accountIdOf(payload, context) });
+    console.log(`rovo tool ${name}`, { inputs: Object.keys(payload ?? {}), hasAccount: !!accountIdOf(payload, context), install: context?.installContext ?? payload?.context?.installContext ?? null });
     return await fn(payload ?? {}, context);
   } catch (e) {
     console.error(`rovo tool ${name} failed`, e);
