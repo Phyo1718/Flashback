@@ -6,12 +6,14 @@ export default function SeedRunner({ onDone }) {
   const [status, setStatus] = useState(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     call('seedStatus').then(setStatus).catch((e) => setError(e.message));
   }, []);
 
   const run = async (restart = false) => {
+    setConfirming(false);
     setRunning(true);
     setError(null);
     try {
@@ -45,15 +47,24 @@ export default function SeedRunner({ onDone }) {
         ))}
       </ol>
       {error && <div className="notice error">{error}</div>}
-      {st?.done ? (
+      {st?.done && confirming ? (
+        <div className="actions reset-confirm" role="group" aria-label="Confirm demo reset">
+          <span className="small">
+            Retire the current demo issues and pages and load a fresh copy? Old items stay readable, marked <code>[stale demo]</code>. Accepted risks on them are cleared.
+          </span>
+          <button className="btn btn-primary" onClick={() => run(true)}>Reset demo</button>
+          <button className="btn" onClick={() => setConfirming(false)}>Cancel</button>
+        </div>
+      ) : st?.done ? (
         <div className="actions">
           <span className="small">Demo loaded. Start with <strong>{st.heroKey}</strong>.</span>
           <button className="btn btn-primary" onClick={() => onDone?.(st)}>Open {st.heroKey}</button>
+          <button className="btn" onClick={() => setConfirming(true)}>Reset demo…</button>
         </div>
       ) : (
         <div className="actions">
           <button className="btn btn-primary" onClick={() => run(false)} disabled={running}>
-            {running ? 'Loading demo…' : st && next > 0 ? 'Resume' : 'Load demo scenario'}
+            {running ? 'Working…' : st && next > 0 ? 'Resume' : 'Load demo scenario'}
           </button>
         </div>
       )}

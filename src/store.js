@@ -42,5 +42,21 @@ export async function getLedger(issueKey) {
   return out.sort((a, b) => (a.at < b.at ? 1 : -1));
 }
 
+/** True if a KVS key holds data for exactly this issue. Trailing ':' keeps PAY-4 from matching PAY-40. */
+export const ownsKey = (issueKey, kvsKey) => kvsKey === `ack:${issueKey}` || kvsKey.startsWith(`ledger:${issueKey}:`);
+
+/** Remove an issue's acknowledgements and ledger entries (used only when resetting the demo). */
+export async function clearIssueData(issueKey) {
+  await kvs.delete(`ack:${issueKey}`);
+  let cursor;
+  do {
+    let q = kvs.query().where('key', WhereConditions.beginsWith(`ledger:${issueKey}:`)).limit(100);
+    if (cursor) q = q.cursor(cursor);
+    const page = await q.getMany();
+    for (const r of page.results.filter((x) => ownsKey(issueKey, x.key))) await kvs.delete(r.key);
+    cursor = page.nextCursor;
+  } while (cursor);
+}
+
 export const getSeed = async () => (await kvs.get('seed')) ?? null;
 export const setSeed = async (v) => kvs.set('seed', v);

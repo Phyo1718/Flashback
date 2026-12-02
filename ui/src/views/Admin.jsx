@@ -13,6 +13,7 @@ export default function Admin() {
         <p className="muted small">
           Creates a fictional Payments team so you can try Precedent in two minutes: a Payments project, an incidents project with six past incidents, and a Confluence space
           with runbooks and postmortems. Everything is labelled <code>precedent-demo</code>.
+          Reset retires the previous demo and loads a fresh one, so you can run the story again from Blocked.
         </p>
         <SeedRunner onDone={(s) => s.heroKey && router.navigate(`/browse/${s.heroKey}`)} />
       </section>

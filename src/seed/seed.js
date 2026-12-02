@@ -1,7 +1,7 @@
 import { jira, confluence, route } from '../data/http.js';
 import { textToAdf } from '../data/adf.js';
 import { areaLabel } from '../data/gather.js';
-import { getSeed, setSeed, setConfig } from '../store.js';
+import { getSeed, setSeed, setConfig, getConfig, clearIssueData } from '../store.js';
 import { SPACE, PROJECTS, COMPONENTS, SYNTH_NOTE, CAUSING_CHANGES, INCIDENTS, HISTORY, DEMO_CHANGES, runbooks, postmortemBody } from './scenario.js';
 
 // "Load demo scenario" — runs as a sequence of small steps invoked one by one from the UI, so each stays
@@ -9,6 +9,7 @@ import { SPACE, PROJECTS, COMPONENTS, SYNTH_NOTE, CAUSING_CHANGES, INCIDENTS, HI
 // Everything runs asUser: only a Jira/Confluence admin can seed, and only into their own site.
 
 export const STEPS = [
+  { id: 'reset', label: 'Clearing previous demo' },
   { id: 'project-changes', label: 'Creating Payments project' },
   { id: 'project-incidents', label: 'Creating Incidents project' },
   { id: 'components', label: 'Adding components' },
@@ -102,6 +103,30 @@ async function clearDemoIssues(state, name, projectKey) {
     state[`${name}Stale`] = (res.issues ?? []).map((i) => i.key);
   });
   await eachOnce(state, `${name}-delete`, state[`${name}Stale`] ?? [], (key) => retireIssue(key));
+  return state[`${name}Stale`] ?? [];
+}
+
+const STALE_PREFIX = '[stale demo] ';
+// Old demo pages: rename (titles must be unique per space, and the space is reused) and swap every label for
+// precedent-stale, so neither the runbook nor the lessons search can find them. Page stays readable; nothing deleted.
+async function retirePage(id) {
+  const page = await confluence.get(route`/wiki/api/v2/pages/${id}?body-format=storage`);
+  if (!page.title.startsWith(STALE_PREFIX)) {
+    await confluence.put(route`/wiki/api/v2/pages/${id}`, {
+      id,
+      status: 'current',
+      title: `${STALE_PREFIX}${page.title}`.slice(0, 255),
+      body: { representation: 'storage', value: page.body.storage.value },
+      version: { number: page.version.number + 1, message: 'Precedent demo reset' },
+    });
+  }
+  const { results = [] } = await confluence.get(route`/wiki/api/v2/pages/${id}/labels?limit=100`);
+  for (const l of results.filter((x) => x.name !== 'precedent-stale')) {
+    await confluence.del(route`/wiki/rest/api/content/${id}/label?name=${l.name}`).catch((e) => {
+      if (e.status !== 404) throw e;
+    });
+  }
+  await confluence.post(route`/wiki/rest/api/content/${id}/label`, [{ prefix: 'global', name: 'precedent-stale' }]);
 }
 
 // Delete if allowed; new projects often don't grant "Delete issues" even to the creator. Otherwise make the
@@ -126,6 +151,26 @@ async function once(state, name, fn) {
 }
 
 const steps = {
+  // Reset: retire the previous demo (issues, pages, acknowledgements/ledger) before seeding fresh. No-op on a first load.
+  // Scope is strictly the demo: issues labelled precedent-demo in the demo projects, pages labelled precedent-demo.
+  async reset(state) {
+    await once(state, 'prev', async () => {
+      state.prev = (await getConfig()).demo ?? null;
+    });
+    if (!state.prev) return;
+    const retired = [];
+    for (const project of [state.prev.changesKey, state.prev.incidentsKey].filter(Boolean)) {
+      retired.push(...(await clearDemoIssues(state, `reset-${project}`, project)));
+    }
+    await eachOnce(state, 'kvs', retired, (key) => clearIssueData(key).catch((e) => Promise.reject(new Error(`clear data ${key}: ${e.message}`))));
+    await once(state, 'pages-find', async () => {
+      const cql = `type = page AND label = "${DEMO_LABEL}"`;
+      const res = await confluence.get(route`/wiki/rest/api/content/search?cql=${cql}&limit=100`);
+      state.stalePages = (res.results ?? []).map((p) => p.id);
+    });
+    await eachOnce(state, 'pages', state.stalePages ?? [], (id) => retirePage(id).catch((e) => Promise.reject(new Error(`page ${id}: ${e.message}`))));
+  },
+
   // Project creation is split into separate steps: JSM project creation alone can take most of the 25 s limit.
   async 'project-changes'(state) {
     const me = await jira.get(route`/rest/api/3/myself`);
@@ -258,6 +303,14 @@ const steps = {
 
   async confluence(state) {
     await once(state, 'space', async () => {
+      // Reset: reuse the previous demo space instead of creating PAYOPS123, PAYOPS456… on every run.
+      if (state.prev?.spaceKey) {
+        const res = await confluence.get(route`/wiki/api/v2/spaces?keys=${state.prev.spaceKey}`);
+        if (res.results?.length) {
+          state.spaceKey = state.prev.spaceKey;
+          return;
+        }
+      }
       // No existence pre-check: GET /wiki/rest/api/space/{key} is removed (410) and v2 would need a new scope.
       // Try the base key; if it's taken (e.g. re-seed), retry with a fresh suffixed key.
       const create = (key) => confluence.post(route`/wiki/rest/api/space`, { key, name: SPACE.name, description: { plain: { value: SYNTH_NOTE, representation: 'plain' } } });
