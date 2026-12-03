@@ -101,7 +101,19 @@ export async function findIncidents(area, config) {
 const PAGE_EXPAND = 'body.storage,version,metadata.labels,history,space';
 
 /** Confluence REST content → normalised page (see engine/context.js). */
-function normalisePage(p) {
+/**
+ * Absolute page URL. The search API puts `_links.base` ("https://site/wiki") on the response, not on each result, so
+ * a result alone only has the relative webui path ("/spaces/…"), which opened as a 404 on the Jira host.
+ */
+export function pageUrl(links, base) {
+  const webui = links?.webui;
+  if (!webui) return null;
+  if (/^https?:/.test(webui)) return webui;
+  const root = links?.base ?? base ?? '/wiki';
+  return `${root.replace(/\/$/, '')}${webui.startsWith('/') ? '' : '/'}${webui}`;
+}
+
+function normalisePage(p, base) {
   const labels = (p.metadata?.labels?.results ?? []).map((l) => l.name);
   const kind = labels.includes('postmortem') ? 'postmortem' : labels.includes('runbook') ? 'runbook' : 'other';
   const reviewed = stripTags(p.body?.storage?.value ?? '').match(REVIEWED_RE)?.[1];
@@ -109,7 +121,7 @@ function normalisePage(p) {
   return {
     id: p.id,
     title: p.title,
-    url: p._links?.base ? `${p._links.base}${p._links.webui}` : p._links?.webui,
+    url: pageUrl(p._links, base),
     kind,
     labels,
     incidentKey: incLabel ? incLabel.slice(9).toUpperCase() : null,
@@ -123,9 +135,11 @@ function normalisePage(p) {
 async function findPages(area) {
   const cql = `type = page AND label = ${cqlQuote(areaLabel(area.name))}`;
   let results = [];
+  let base = null;
   try {
     const res = await confluence.get(route`/wiki/rest/api/content/search?cql=${cql}&limit=50&expand=${PAGE_EXPAND}`);
     results = res.results ?? [];
+    base = res._links?.base ?? null;
   } catch (e) {
     console.warn('Confluence search failed', e.message);
     return { pages: [], lessons: [] };
@@ -133,7 +147,7 @@ async function findPages(area) {
   const pages = [];
   const lessons = [];
   for (const p of results) {
-    const page = normalisePage(p);
+    const page = normalisePage(p, base);
     pages.push(page);
     if (page.kind === 'postmortem' && page.incidentKey) {
       for (const text of extractLessons(p.body?.storage?.value ?? '')) lessons.push({ incidentKey: page.incidentKey, text, pageId: page.id, pageTitle: page.title, pageUrl: page.url });

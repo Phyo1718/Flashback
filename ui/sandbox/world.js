@@ -3,7 +3,7 @@
 // Pure (no React, no DOM): unit-tested from test/sandbox.test.js.
 //
 // It mirrors src/data/gather.js (context shape) and src/seed/seed.js (keys, watchers, links, pages, accepted risks).
-// Issue keys follow the order the seed creates them in, so they match the demo video (hero = TIX-40).
+// Issue keys follow the order the seed creates them in, so they match the demo video (hero = TIX-61).
 
 import { AREAS, BLOCKER, SPACE, CAUSING_CHANGES, INCIDENTS, HISTORY, DEMO_CHANGES, ACCEPTED_RISKS, SYNTH_NOTE, runbooks, postmortemBody } from '../../src/seed/scenario.js';
 import { DEMO_LABEL } from '../../src/engine/labels.js';
@@ -20,8 +20,8 @@ import { causingChangeKeys, summariseLedger, isIncident } from '../../src/engine
 import { shipPoint, replayRows, assembleReplay } from '../../src/engine/replayModel.js';
 
 export const PROJECT = 'TIX';
-const FIRST_CHANGE = 22; // the demo site's numbering, so keys match the video
-const FIRST_INCIDENT = 8;
+const FIRST_CHANGE = 43; // the demo site's numbering after its latest reset, so keys match the video
+const FIRST_INCIDENT = 15;
 const DAY = 864e5;
 export const OWNER = { accountId: 'demo-owner', displayName: 'Robin Ito (demo)' };
 export const YOU = { accountId: 'sandbox-you', displayName: 'You (sandbox)' };

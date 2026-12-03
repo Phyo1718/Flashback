@@ -46,7 +46,7 @@ modules:
       conversationStarters:
         - Is this change safe to ship?
         - Why is this change blocked?
-        - Would Flashback have caught INC-12?
+        - Would Flashback have caught INC-19?
         - Help me write the lessons for this incident
         - How accurate is Flashback on TIX?
       actions:
@@ -81,7 +81,7 @@ modules:
           title: Issue key
           type: string
           required: false
-          description: The Jira issue key of the change, for example TIX-42. Defaults to the current issue.
+          description: The Jira issue key of the change, for example TIX-63. Defaults to the current issue.
     - key: explain-finding
       name: Explain a Flashback finding
       function: rovo-explain
@@ -94,7 +94,7 @@ modules:
           title: Issue key
           type: string
           required: false
-          description: The Jira issue key of the change, for example TIX-42. Defaults to the current issue.
+          description: The Jira issue key of the change, for example TIX-63. Defaults to the current issue.
         finding:
           title: Finding
           type: string
@@ -112,7 +112,7 @@ modules:
           title: Incident key
           type: string
           required: true
-          description: The Jira key of the incident, for example INC-12.
+          description: The Jira key of the incident, for example INC-19.
     - key: acknowledge-finding
       name: Accept a risk on a change
       function: rovo-acknowledge
@@ -125,7 +125,7 @@ modules:
           title: Issue key
           type: string
           required: true
-          description: The Jira issue key of the change, for example TIX-42.
+          description: The Jira issue key of the change, for example TIX-63.
         finding:
           title: Finding
           type: string

@@ -111,6 +111,8 @@ export function stateAt(timeline, t) {
     incidents: incidentsSoFar.length,
     caught: caused.filter((e) => e.caught).length,
     causedTotal: caused.length,
+    // incidents no shipped change is linked to as cause: on the timeline for context, never in the score
+    uncaused: incidentsSoFar.filter((e) => e.caught === null).map((e) => e.key),
   };
 }
 

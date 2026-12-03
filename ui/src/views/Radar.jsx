@@ -159,9 +159,11 @@ function Hindsight({ state, onRerun, openChanges }) {
   const scrubber = timeline?.events?.length ? <Scrubber timeline={timeline} IssueLink={IssueLink} openChanges={openChanges} /> : null;
   const rerun = (
     <div className="actions">
-      <span className="muted small">Replayed {fmtDate(at)}.</span>
+      <span className="muted small">
+        Replay saved {fmtDate(at)}, so this page opens fast. A release updates it; refresh after new incidents or lessons.
+      </span>
       <button className="btn btn-subtle" onClick={onRerun} disabled={state.loading}>
-        {state.loading ? 'Replaying…' : 'Re-run replay'}
+        {state.loading ? 'Replaying…' : 'Refresh replay'}
       </button>
     </div>
   );
@@ -254,7 +256,7 @@ function LearningLoop({ state, openChanges, openPending, onRetry }) {
   const { timeline } = state.data;
   if (!timeline?.events?.length) return <p className="muted">Nothing has shipped yet, so there is no history to trace.</p>;
   return (
-    <FamilyTree timeline={timeline} openChanges={openChanges} openPending={openPending} IssueLink={IssueLink} />
+    <FamilyTree timeline={timeline} openChanges={openChanges} openPending={openPending} IssueLink={IssueLink} onOpen={open} />
   );
 }
 

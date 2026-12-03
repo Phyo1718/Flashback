@@ -193,7 +193,12 @@ export function Scrubber({ timeline, IssueLink, openChanges = [] }) {
         </div>
         <div className="fb-score">
           <span className="fb-score-num">{st.caught}<span className="fb-score-of">/{st.causedTotal}</span></span>
-          <span className="small">incidents Flashback<br />warned about so far</span>
+          <span className="small">
+            incidents caused by a release
+            <br />
+            had a warning first
+            {st.incidents > st.causedTotal && <span className="block muted">{st.incidents - st.causedTotal} more had no causing release, not counted</span>}
+          </span>
         </div>
       </div>
 
@@ -253,7 +258,7 @@ export function Scrubber({ timeline, IssueLink, openChanges = [] }) {
           {incidents.map((i) => {
             const past = i.ms <= t;
             return (
-              <g key={i.key} transform={`translate(${xOf(i.ms)},${BASE - (i.serious ? 52 : 32)})`} className={`fb-inc${past ? ' past' : ''}`}>
+              <g key={i.key} transform={`translate(${xOf(i.ms)},${BASE - (i.serious ? 52 : 32)})`} className={`fb-inc${past ? ' past' : ''}${i.caught === null ? ' nocause' : ''}`}>
                 <path d="M0,-7 L7,5 L-7,5 Z" />
                 {past && <text y={-11 - (lift[i.key] ?? 0)} className="fb-inc-label">{i.key}</text>}
               </g>
@@ -284,7 +289,8 @@ export function Scrubber({ timeline, IssueLink, openChanges = [] }) {
           <span><i className="lg-tick lg-tick-blocked" />Blocked (tall)</span>
           <span><i className="lg-tick lg-tick-care" />Ship with care</span>
           <span><i className="lg-tick lg-tick-ready" />Ready (short)</span>
-          <span><i className="lg-inc" />Incident</span>
+          <span><i className="lg-inc" />Incident caused by a release</span>
+          <span><svg className="lg-tri" viewBox="-8 -8 16 14" aria-hidden="true"><path d="M0,-7 L7,5 L-7,5 Z" /></svg>No causing release (not counted)</span>
           <span><i className="lg-ring" />Release Flashback would have flagged</span>
           <span><i className="lg-arc lg-arc-warned" />Warned before it</span>
           <span><i className="lg-arc lg-arc-missed" />No warning</span>
@@ -312,6 +318,7 @@ function AsOf({ t, ship, shipMs, ahead, IssueLink, atEnd, nowBlocked, st }) {
       <div className="fb-asof fb-today">
         <p>
           <strong>Today.</strong> Replayed on this history, Flashback would have warned before <strong>{st.caught} of {st.causedTotal}</strong> incidents that a release caused.
+          {st.uncaused.length > 0 && ` ${st.uncaused.join(' and ')} had no causing release in this project, so ${st.uncaused.length === 1 ? 'it is' : 'they are'} not counted.`}
           {nowBlocked.length > 0 && ' Right now:'}
         </p>
         {nowBlocked.map((c) => (
