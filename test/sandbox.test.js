@@ -66,3 +66,9 @@ test('sandbox: the 2 incidents with no causing release are listed, not scored (7
   assert.deepEqual([st.caught, st.causedTotal], [4, 5]);
   assert.deepEqual(st.uncaused, ['INC-15', 'INC-21']);
 });
+
+test('sandbox: several fixes in a row all succeed (each one appends to the same ledger)', () => {
+  const r = fresh();
+  for (const id of ['area-broke-before', 'owner-not-involved', 'stale-runbook', 'lessons-learned:INC-19']) assert.ok(r.fixFinding({ issueKey: 'TIX-61', findingId: id }).fixed);
+  assert.equal(r.getCheck({ issueKey: 'TIX-61' }).verdict, 'care'); // INC-17's lesson is still to review
+});
