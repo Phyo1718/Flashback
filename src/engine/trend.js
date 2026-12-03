@@ -1,7 +1,7 @@
 // Risk trend for Release Radar: the verdict each shipped change had when it shipped, per week, with incidents.
 // Pure (no Forge imports), unit-tested from test/trend.test.js.
 //
-// A point is "recorded" when Precedent was there: a signed, untampered `release` ledger entry holds the real verdict.
+// A point is "recorded" when Flashback was there: a signed, untampered `release` ledger entry holds the real verdict.
 // Otherwise it is "reconstructed": the change re-checked as of its release date (same as-of path as Hindsight).
 
 const FLAGGED = new Set(['care', 'blocked']);
@@ -89,6 +89,6 @@ function describe(s) {
   if (!s.ships && !s.incidents) return 'Nothing has shipped yet, so there is no trend.';
   const parts = [`Over ${plural(s.weeks, 'week')}, ${s.flagged} of ${plural(s.ships, 'shipped change')} ${s.flagged === 1 ? 'was' : 'were'} flagged when ${s.ships === 1 ? 'it' : 'they'} shipped`];
   if (s.incidentsKnownCause) parts.push(`${s.afterFlagged} of ${plural(s.incidentsKnownCause, 'incident')} followed a flagged ship`);
-  const tail = s.reconstructed ? ` ${s.reconstructed} of the verdicts ${s.reconstructed === 1 ? 'is' : 'are'} reconstructed (shipped before Precedent recorded releases).` : '';
+  const tail = s.reconstructed ? ` ${s.reconstructed} of the verdicts ${s.reconstructed === 1 ? 'is' : 'are'} reconstructed (shipped before Flashback recorded releases).` : '';
   return `${parts.join('; ')}.${tail}`;
 }

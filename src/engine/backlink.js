@@ -1,4 +1,4 @@
-// Incident backlink: when an incident is linked to the change that caused it, show what Precedent recorded on
+// Incident backlink: when an incident is linked to the change that caused it, show what Flashback recorded on
 // that change before it shipped — which findings were raised, who accepted which risk and why, and the release.
 // Pure: takes normalised links + ledger entries, returns view data.
 
@@ -13,7 +13,7 @@ const tag = (integrity) => (integrity && integrity !== 'ok' && integrity !== 'of
 
 /**
  * Summarise one change's ledger for the incident view, oldest first.
- * Returns null when Precedent never recorded anything on that change (nothing to say).
+ * Returns null when Flashback never recorded anything on that change (nothing to say).
  */
 export function summariseLedger(changeKey, entries = [], summary = null) {
   if (!entries.length) return null;

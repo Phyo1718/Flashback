@@ -4,14 +4,14 @@ modules:
       resource: ui
       resolver:
         function: resolver
-      title: Precedent
+      title: Flashback
       icon: resource:icons;precedent.svg
   jira:adminPage:
     - key: precedent-admin
       resource: ui
       resolver:
         function: resolver
-      title: Precedent
+      title: Flashback
   jira:projectPage:
     - key: precedent-radar
       resource: ui
@@ -24,8 +24,8 @@ modules:
       resource: ui
       resolver:
         function: resolver
-      title: Precedent
-      tooltip: Precedent runbook check
+      title: Flashback
+      tooltip: Flashback runbook check
       icon: resource:icons;precedent.svg
       viewportSize: large
       dynamicProperties:
@@ -40,15 +40,15 @@ modules:
           searchAlias: precedentLedgerTs
   rovo:agent:
     - key: precedent-agent
-      name: Precedent
-      description: Explains whether a Jira change is safe to ship, using what the team already knows (past incidents, postmortems, runbooks), and records accepted risks.
+      name: Flashback
+      description: Flashes back through the team's past incidents, postmortems and runbooks to explain whether a Jira change is safe to ship, replays old incidents, and records who accepted which risk.
       prompt: resource:rovo;prompt.txt
       conversationStarters:
         - Is this change safe to ship?
         - Why is this change blocked?
-        - Would Precedent have caught OPS-12?
+        - Would Flashback have caught INC-12?
         - Help me write the lessons for this incident
-        - How accurate is Precedent on PAY?
+        - How accurate is Flashback on TIX?
       actions:
         - check-change
         - explain-finding
@@ -59,7 +59,7 @@ modules:
         - evaluate-project
   rovo:mcp:
     - key: precedent-mcp
-      name: Precedent
+      name: Flashback
       tools:
         - check-change
         - explain-finding
@@ -81,38 +81,38 @@ modules:
           title: Issue key
           type: string
           required: false
-          description: The Jira issue key of the change, for example PAY-62. Defaults to the current issue.
+          description: The Jira issue key of the change, for example TIX-42. Defaults to the current issue.
     - key: explain-finding
-      name: Explain a Precedent finding
+      name: Explain a Flashback finding
       function: rovo-explain
       actionVerb: GET
       description: >
-        Explains a Precedent finding on a Jira change in full: evidence links, quoted lessons, the fix, whether the
+        Explains a Flashback finding on a Jira change in full: evidence links, quoted lessons, the fix, whether the
         risk can be accepted, and what clears it. Without a finding, explains all of them.
       inputs:
         issueKey:
           title: Issue key
           type: string
           required: false
-          description: The Jira issue key of the change, for example PAY-62. Defaults to the current issue.
+          description: The Jira issue key of the change, for example TIX-42. Defaults to the current issue.
         finding:
           title: Finding
           type: string
           required: false
           description: Which finding, by its number in the list (1, 2, ...), its id, or words from its title.
     - key: replay-incident
-      name: Replay an incident (Hindsight)
+      name: Replay an incident
       function: rovo-replay
       actionVerb: GET
       description: >
-        Hindsight replay for a past incident: re-checks the change that caused it using only what was known when it
-        shipped; says whether Precedent would have flagged it and why, or why it was missed.
+        Flashback replay for a past incident: re-checks the change that caused it using only what was known when it
+        shipped; says whether Flashback would have flagged it and why, or why it was missed.
       inputs:
         incidentKey:
           title: Incident key
           type: string
           required: true
-          description: The Jira key of the incident, for example OPS-12.
+          description: The Jira key of the incident, for example INC-12.
     - key: acknowledge-finding
       name: Accept a risk on a change
       function: rovo-acknowledge
@@ -125,7 +125,7 @@ modules:
           title: Issue key
           type: string
           required: true
-          description: The Jira issue key of the change, for example PAY-62.
+          description: The Jira issue key of the change, for example TIX-42.
         finding:
           title: Finding
           type: string
@@ -141,14 +141,14 @@ modules:
       function: rovo-draft-lessons
       actionVerb: GET
       description: >
-        Facts for drafting lessons after an incident: summary, description, recent comments, what Precedent flagged
+        Facts for drafting lessons after an incident: summary, description, recent comments, what Flashback flagged
         and who accepted which risk on the causing change, and lessons already written. Saves nothing.
       inputs:
         incidentKey:
           title: Incident key
           type: string
           required: false
-          description: The Jira key of the incident, for example OPS-21. Defaults to the current issue.
+          description: The Jira key of the incident, for example INC-21. Defaults to the current issue.
     - key: save-lessons
       name: Save approved incident lessons
       function: rovo-save-lessons
@@ -161,29 +161,29 @@ modules:
           title: Incident key
           type: string
           required: true
-          description: The Jira key of the incident, for example OPS-21.
+          description: The Jira key of the incident, for example INC-21.
         lessons:
           title: Lessons
           type: string
           required: true
           description: The exact lessons the user approved, one per line (1 to 6 lines).
     - key: evaluate-project
-      name: How accurate is Precedent on a project
+      name: How accurate is Flashback on a project
       function: rovo-evaluate
       actionVerb: GET
       description: >
         Scorecard for a project's recently shipped changes: recall, precision, per-check contribution, missed changes,
-        and incidents that followed accepted risks. Same numbers as the Hindsight tab.
+        and incidents that followed accepted risks. Same numbers as the Replay tab.
       inputs:
         projectKey:
           title: Project key
           type: string
           required: false
-          description: The Jira project key, for example PAY. Defaults to the current issue's project.
+          description: The Jira project key, for example TIX. Defaults to the current issue's project.
   jira:workflowValidator:
     - key: precedent-release-validator
-      name: Precedent release check
-      description: Blocks this transition while Precedent has open must-fix findings on the issue.
+      name: Flashback release check
+      description: Blocks this transition while Flashback has open must-fix findings on the issue.
       function: validator
   function:
     - key: resolver

@@ -134,3 +134,11 @@ test('acceptedBefore: incident panel sees the acceptance and how many days befor
   assert.equal(r.causedThisIncident, false);
   assert.deepEqual(acceptedBefore({ key: 'OPS-16', occurredAt: '2026-12-20T00:00:00Z' }, [CHANGE]), []);
 });
+
+test('acceptedOutcomes: an acceptance made after the release has no outcome', async () => {
+  const { acceptedOutcomes } = await import('../src/engine/eval.js');
+  const base = { key: 'TIX-26', area: 'e-tickets', releasedAt: '2026-11-14T00:00:00Z', areaIncidents: [{ key: 'INC-13', occurredAt: '2026-11-18T00:00:00Z', causedBy: ['TIX-26'] }] };
+  const late = { kind: 'ack', at: '2026-12-03T00:00:00Z', findingId: 'f', title: 't', byName: 'P' };
+  const rows = acceptedOutcomes([{ ...base, ackEntries: [late] }]);
+  assert.equal(rows.length, 0);
+});

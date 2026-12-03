@@ -5,7 +5,7 @@ import { signAck, signEntry, sealLedger, verifyLedger, verifyAcks } from './engi
 import { ledgerHmac } from './integrityKey.js';
 import { jira, jiraApp, route } from './data/http.js';
 
-// Shared state lives in Jira, not Forge KVS: KVS is per installation, and Precedent runs under both the Jira
+// Shared state lives in Jira, not Forge KVS: KVS is per installation, and Flashback runs under both the Jira
 // installation (panel, Radar, validator, admin) and the Confluence one (Rovo, MCP, byline). Jira is the one store
 // every entry point can read.
 //   Forge app property  precedent-config      -> team settings (levels, windows, incident JQL, area mapping, demo keys)
@@ -13,7 +13,7 @@ import { jira, jiraApp, route } from './data/http.js';
 //   issue property      precedent.ledger      -> { lastAt, lastTs, dropped, entries[] } (ack / fix / release), lastTs indexed for JQL
 // Writes go asApp (a viewer may accept a risk without edit rights; access was checked by runCheck asUser first).
 // Reads keep the invocation's identity, so users only see ledgers of issues they can browse.
-// M9: everything written is HMAC-signed (engine/integrity.js); reads verify, so edits made outside Precedent show.
+// M9: everything written is HMAC-signed (engine/integrity.js); reads verify, so edits made outside Flashback show.
 // KVS keeps Jira-only state: seed progress and the Release Radar replay cache.
 
 const CONFIG_PROP = 'precedent-config';

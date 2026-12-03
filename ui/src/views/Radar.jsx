@@ -4,12 +4,17 @@ import { call } from '../api.js';
 import { Verdict } from '../components/Verdict.jsx';
 import { RiskTrend } from '../components/RiskTrend.jsx';
 import { Scorecard } from '../components/Scorecard.jsx';
+import { Scrubber } from '../components/Scrubber.jsx';
+import { Receipts } from '../components/Receipts.jsx';
+import { FamilyTree } from '../components/FamilyTree.jsx';
 
 // Release Radar (project page): open changes by risk, the project's ledger, and Hindsight replay.
 const TABS = [
+  { id: 'hindsight', label: 'Flashback' },
+  { id: 'loop', label: 'Learning loop' },
   { id: 'changes', label: 'Changes by risk' },
   { id: 'ledger', label: 'Ledger' },
-  { id: 'hindsight', label: 'Hindsight' },
+  { id: 'accuracy', label: 'Accuracy' },
 ];
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -39,14 +44,21 @@ function useResolver(name, active) {
   return [state, load];
 }
 
-function Status({ state, what }) {
-  if (state.error) return <div className="notice error">Couldn't load {what}: {state.error}</div>;
+function Status({ state, what, onRetry }) {
+  if (state.error)
+    return (
+      <div className="notice error" role="alert">
+        Couldn't load {what}. Jira may be slow or briefly unavailable.{' '}
+        {onRetry && <button className="link" onClick={() => onRetry()}>Try again</button>}
+        <details className="small error-detail"><summary>Details</summary>{state.error}</details>
+      </div>
+    );
   if (!state.data) return <div className="muted small">Loading {what}…</div>;
   return null;
 }
 
-function Changes({ state }) {
-  if (!state.data) return <Status state={state} what="changes" />;
+function Changes({ state, onRetry }) {
+  if (!state.data) return <Status state={state} what="changes" onRetry={onRetry} />;
   const { changes, limit } = state.data;
   if (!changes.length) return <p className="muted">No open changes in this project.</p>;
   const blocked = changes.filter((c) => c.verdict === 'blocked').length;
@@ -85,7 +97,7 @@ function Changes({ state }) {
 
 const KIND = { ack: 'Accepted risk', fix: 'Fixed', release: 'Released', lessons: 'Lessons', integrity: 'Tampered' };
 const RELEASED_AS = { ready: 'Ready', care: 'Ship with care', blocked: 'Blocked' };
-const INTEGRITY = { tampered: 'Changed outside Precedent', unsigned: 'Unsigned' };
+const INTEGRITY = { tampered: 'Changed outside Flashback', unsigned: 'Unsigned' };
 
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 
@@ -106,12 +118,14 @@ function Outcome({ o }) {
   );
 }
 
-function Ledger({ state }) {
-  if (!state.data) return <Status state={state} what="the ledger" />;
+function Ledger({ state, onRetry }) {
+  if (!state.data) return <Status state={state} what="the ledger" onRetry={onRetry} />;
   if (!state.data.length) return <p className="muted">Nothing recorded yet. Fixes, accepted risks and releases from the issue panel appear here.</p>;
   return (
     <>
-      <p className="muted small">Newest first. Every entry is signed; anything edited outside Precedent is flagged.</p>
+      <Receipts entries={state.data} IssueLink={IssueLink} />
+      <h3 className="section-title ledger-title">Full ledger</h3>
+      <p className="muted small">Newest first. Every entry is signed; anything edited outside Flashback is flagged.</p>
       <ul className="radar-list">
         {state.data.map((e, i) => (
           <li key={`${e.issueKey}-${e.at}-${i}`} className={`radar-row ${e.integrity === 'tampered' ? 'row-tampered' : ''}`}>
@@ -139,9 +153,10 @@ function Ledger({ state }) {
   );
 }
 
-function Hindsight({ state, onRerun }) {
-  if (!state.data) return <Status state={state} what="the replay" />;
-  const { caught, total, replays, skipped, at, trend, evaluation } = state.data;
+function Hindsight({ state, onRerun, openChanges }) {
+  if (!state.data) return <Status state={state} what="the replay" onRetry={() => onRerun()} />;
+  const { caught, total, replays, skipped, at, trend, evaluation, timeline } = state.data;
+  const scrubber = timeline?.events?.length ? <Scrubber timeline={timeline} IssueLink={IssueLink} openChanges={openChanges} /> : null;
   const rerun = (
     <div className="actions">
       <span className="muted small">Replayed {fmtDate(at)}.</span>
@@ -152,13 +167,18 @@ function Hindsight({ state, onRerun }) {
   );
   const more = (
     <>
-      {trend?.weeks?.length ? <RiskTrend trend={trend} /> : null}
-      {evaluation ? <Scorecard evaluation={evaluation} IssueLink={IssueLink} hindsight={total ? { caught, total } : null} /> : null}
+      {trend?.weeks?.length ? (
+        <details className="trend-more">
+          <summary>Risk at ship, week by week</summary>
+          <RiskTrend trend={trend} />
+        </details>
+      ) : null}
     </>
   );
   if (!total)
     return (
       <>
+        {scrubber}
         <p className="muted">No incidents are linked to changes in this project yet, so there is nothing to replay.</p>
         {more}
         {rerun}
@@ -166,15 +186,10 @@ function Hindsight({ state, onRerun }) {
     );
   return (
     <>
-      <div className="hindsight-score">
-        <span className="hindsight-num">
-          {caught}/{total}
-        </span>
-        <span>
-          <strong>Precedent would have flagged {caught} of {total} incident-causing changes</strong>
-          <span className="muted small block">Counting only past incidents, postmortems and runbooks known on the day each one shipped.</span>
-        </span>
-      </div>
+      {scrubber}
+      <details className="trend-more">
+        <summary>Each incident, case by case ({caught} of {total} warned)</summary>
+        <p className="muted small">Counting only past incidents, postmortems and runbooks known on the day each change shipped.</p>
       <ul className="radar-list">
         {replays.map((r) => (
           <li key={r.incident.key} className={`replay ${r.caught ? 'replay-caught' : 'replay-missed'}`}>
@@ -221,6 +236,7 @@ function Hindsight({ state, onRerun }) {
           </li>
         ))}
       </ul>
+      </details>
       {skipped?.length > 0 && (
         <p className="muted small">
           Not replayed: {skipped.map((s) => `${s.incidentKey} (${s.reason.toLowerCase()})`).join(', ')}.
@@ -232,12 +248,30 @@ function Hindsight({ state, onRerun }) {
   );
 }
 
+/** R4: incident family tree from the cached replay timeline plus the open changes (no extra fetch). */
+function LearningLoop({ state, openChanges, openPending, onRetry }) {
+  if (!state.data) return <Status state={state} what="the learning loop" onRetry={onRetry} />;
+  const { timeline } = state.data;
+  if (!timeline?.events?.length) return <p className="muted">Nothing has shipped yet, so there is no history to trace.</p>;
+  return (
+    <FamilyTree timeline={timeline} openChanges={openChanges} openPending={openPending} IssueLink={IssueLink} />
+  );
+}
+
+/** How accurate Flashback is on this project (same cached replay as the Flashback tab). */
+function Accuracy({ state, onRetry }) {
+  if (!state.data) return <Status state={state} what="the scorecard" onRetry={onRetry} />;
+  const { evaluation, caught, total } = state.data;
+  if (!evaluation) return <p className="muted">No shipped changes to score yet.</p>;
+  return <Scorecard evaluation={evaluation} IssueLink={IssueLink} hindsight={total ? { caught, total } : null} />;
+}
+
 export default function Radar() {
-  const [tab, setTab] = useState('changes');
+  const [tab, setTab] = useState('hindsight');
   const tabRefs = useRef({});
   // All three load in parallel on open, so switching tabs is instant instead of a fresh wait each time.
-  const [changes] = useResolver('radarChanges', true);
-  const [ledger] = useResolver('radarLedger', true);
+  const [changes, reloadChanges] = useResolver('radarChanges', true);
+  const [ledger, reloadLedger] = useResolver('radarLedger', true);
   const [replay, reloadReplay] = useResolver('radarReplay', true);
 
   const onKey = (e) => {
@@ -251,7 +285,7 @@ export default function Radar() {
   return (
     <div className="pc radar">
       {/* Jira already renders the page title ("Release Radar"); no second heading */}
-      <p className="muted small radar-intro">Every open change by risk, who accepted which risk, and how Precedent did on past incidents.</p>
+      <p className="muted small radar-intro">Replay your incident history, then see every open change by risk and who accepted which risk.</p>
       <div role="tablist" aria-label="Release Radar" className="tabs" onKeyDown={onKey}>
         {TABS.map((t) => (
           <button
@@ -270,9 +304,11 @@ export default function Radar() {
         ))}
       </div>
       <section role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="radar-panel">
-        {tab === 'changes' && <Changes state={changes} />}
-        {tab === 'ledger' && <Ledger state={ledger} />}
-        {tab === 'hindsight' && <Hindsight state={replay} onRerun={() => reloadReplay({ refresh: true })} />}
+        {tab === 'changes' && <Changes state={changes} onRetry={reloadChanges} />}
+        {tab === 'ledger' && <Ledger state={ledger} onRetry={reloadLedger} />}
+        {tab === 'loop' && <LearningLoop state={replay} openChanges={changes.data?.changes ?? []} openPending={!changes.data && !changes.error} onRetry={() => reloadReplay({ refresh: true })} />}
+        {tab === 'accuracy' && <Accuracy state={replay} onRetry={() => reloadReplay({ refresh: true })} />}
+        {tab === 'hindsight' && <Hindsight state={replay} onRerun={() => reloadReplay({ refresh: true })} openChanges={changes.data?.changes ?? []} />}
       </section>
     </div>
   );

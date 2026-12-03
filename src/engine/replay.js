@@ -1,7 +1,7 @@
 import { checkChange } from './checkChange.js';
 import { asOf } from './context.js';
 
-// Hindsight replay: would Precedent have flagged the change that caused an incident, using only what
+// Hindsight replay: would Flashback have flagged the change that caused an incident, using only what
 // was known at the moment that change shipped?
 
 // Only findings that come from organisational memory count as "caught". Generic hygiene

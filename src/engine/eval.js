@@ -1,4 +1,4 @@
-// Evaluation scorecard (M13): how accurate is Precedent on this project, and what happened after risks were accepted?
+// Evaluation scorecard (M13): how accurate is Flashback on this project, and what happened after risks were accepted?
 // Pure (no Forge imports), unit-tested from test/eval.test.js.
 //
 // Unit of evaluation = one shipped change. "Flagged" = verdict care or blocked when it shipped (same rule as the risk
@@ -7,6 +7,7 @@
 // as-of reconstruction raised, because older release entries don't store findings.
 
 import { CHECK_META } from './checks.js';
+import { verdictOf } from './checkChange.js';
 
 export const FLAGGED = new Set(['care', 'blocked']);
 export const OUTCOME_DAYS = 30; // accepted risk → incident in the same area within this many days of release
@@ -53,7 +54,8 @@ export function acceptedOutcomes(changes = []) {
       daysAfter: daysBetween(c.releasedAt, i.occurredAt),
       causedByThisChange: (i.causedBy ?? []).includes(c.key),
     }));
-    for (const a of trustedAcks(c.ackEntries)) {
+    // only risks accepted before the release have an outcome; accepting after it shipped judged nothing
+    for (const a of trustedAcks(c.ackEntries).filter((x) => !x.at || x.at <= c.releasedAt)) {
       rows.push({ changeKey: c.key, summary: c.summary ?? null, area: c.area ?? null, releasedAt: c.releasedAt, ack: ackOut(a), followedBy: after });
     }
   }
@@ -131,4 +133,32 @@ function describe(s) {
   if (s.reconstructed) tail.push(`${s.reconstructed} verdict${s.reconstructed === 1 ? ' is' : 's are'} reconstructed as of the release date`);
   if (s.outOfScope.length) tail.push(`${plural(s.outOfScope.length, 'incident')} caused by older changes ${s.outOfScope.length === 1 ? 'is' : 'are'} outside this window`);
   return `On ${scope}: ${parts.join('; ')}.${tail.length ? ` ${tail.join('; ')}.` : ''}`;
+}
+
+/** "Recent incident" windows the what-if slider offers (days). The cache stores which checks fire at each one. */
+export const WHAT_IF_WINDOWS = [30, 60, 90, 180, 365];
+/** The slider's stops: the standard windows plus the project's own setting. */
+export const whatIfWindows = (configured) => [...new Set([...WHAT_IF_WINDOWS, configured].filter((n) => Number.isFinite(n)))].sort((a, b) => a - b);
+
+/**
+ * What-if (R4): recompute the scorecard with a different recent-incident window and some checks switched off, from
+ * the checks each shipped change fired at each window (precomputed as of its release day). No fetch, no re-check.
+ * Every verdict here is the as-of reconstruction, so a recorded release verdict is not used.
+ * @param data { ships: [{ key, summary, releasedAt, fired: { [windowDays]: checkId[] } }], causes, levels, synthetic, limit }
+ * @param opts { windowDays, off: checkId[] }
+ */
+export function whatIf(data, { windowDays, off = [] } = {}) {
+  const skip = new Set(off);
+  const ships = (data?.ships ?? []).map((s) => {
+    const fired = s.fired?.[windowDays] ?? s.fired?.[data.defaultWindow] ?? [];
+    return {
+      key: s.key,
+      summary: s.summary,
+      releasedAt: s.releasedAt,
+      source: 'reconstructed',
+      verdict: verdictOf(fired, data.levels, off),
+      checks: fired.filter((id) => !skip.has(id)),
+    };
+  });
+  return evaluate(ships, data?.causes ?? [], { synthetic: !!data?.synthetic, limit: data?.limit ?? null });
 }

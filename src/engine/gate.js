@@ -5,6 +5,6 @@ export function releaseGate(r) {
   const n = must.length;
   return {
     result: false,
-    errorMessage: `Precedent: ${n} must-fix item${n === 1 ? '' : 's'} open: ${must.join('; ')}. Open the Precedent panel on ${r.issueKey} to fix.`,
+    errorMessage: `Flashback: ${n} must-fix item${n === 1 ? '' : 's'} open: ${must.join('; ')}. Open the Flashback panel on ${r.issueKey} to fix.`,
   };
 }

@@ -31,7 +31,7 @@ function mapData(ctx) {
   };
 }
 
-/** On an incident: what Precedent recorded on the change(s) that caused it, before they shipped. */
+/** On an incident: what Flashback recorded on the change(s) that caused it, before they shipped. */
 async function incidentHistory(issue) {
   const keys = causingChangeKeys(issue.links).slice(0, 5);
   if (!keys.length) return [];

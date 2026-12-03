@@ -32,3 +32,13 @@ test('radar: ledger is scoped to the project (PAY never matches PAYX)', () => {
   const entries = [{ issueKey: 'PAY-1' }, { issueKey: 'PAYX-1' }, { issueKey: 'OPS-1' }, {}];
   assert.deepEqual(ledgerForProject(entries, 'PAY'), [{ issueKey: 'PAY-1' }]);
 });
+
+test('radar: change row says which past incidents flagged it (family tree)', () => {
+  const row = changeRow({
+    issueKey: 'TIX-40',
+    verdict: 'blocked',
+    findings: [{ checkId: 'lessons-learned', instance: 'INC-12', level: 'should', quotes: ['Lock by order id.'], evidence: [{ type: 'incident', key: 'INC-12' }] }],
+  });
+  assert.deepEqual(row.learnedFrom, [{ incidentKey: 'INC-12', via: 'lesson', quote: 'Lock by order id.' }]);
+  assert.deepEqual(changeRow({ issueKey: 'TIX-1', verdict: 'ready' }).learnedFrom, []);
+});

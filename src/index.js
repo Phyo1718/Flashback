@@ -50,7 +50,7 @@ resolver.define('getConfig', safe(async () => getConfig()));
 resolver.define('runbookByline', safe(async (req) => runbookByline(req.context?.extension?.content?.id)));
 // Admin-only resolvers: jira:adminPage is only rendered for Jira admins; refuse calls from any other module.
 const adminOnly = (fn) => async (req) => {
-  if (req.context?.extension?.type !== 'jira:adminPage') throw new Error('Settings can only be changed from the Precedent admin page');
+  if (req.context?.extension?.type !== 'jira:adminPage') throw new Error('Settings can only be changed from the Flashback admin page');
   return fn(req);
 };
 resolver.define('getSettings', safe(adminOnly(async () => getSettings())));
@@ -71,7 +71,7 @@ export async function validateRelease(args) {
     return releaseGate(await runCheck(key));
   } catch (e) {
     console.error('validator error', e);
-    // Fail open: a bug in Precedent must never lock a team out of their workflow.
+    // Fail open: a bug in Flashback must never lock a team out of their workflow.
     return { result: true };
   } finally {
     runAsUser();
@@ -95,8 +95,8 @@ export async function bylineProperties(payload, context) {
     const b = await runbookByline(payload?.extension?.content?.id, { onlyVisibleTo: accountId });
     if (!b) return {};
     return b.stale
-      ? { title: 'Stale runbook', icon: STALE_ICON, tooltip: b.beforeIncident ? 'Precedent: last reviewed before the latest incident in this area' : `Precedent: not reviewed in ${b.age} days` }
-      : { title: 'Runbook current', tooltip: 'Precedent: reviewed after the latest incident in this area' };
+      ? { title: 'Stale runbook', icon: STALE_ICON, tooltip: b.beforeIncident ? 'Flashback: last reviewed before the latest incident in this area' : `Flashback: not reviewed in ${b.age} days` }
+      : { title: 'Runbook current', tooltip: 'Flashback: reviewed after the latest incident in this area' };
   } catch (e) {
     console.error('byline properties', e);
     return {};

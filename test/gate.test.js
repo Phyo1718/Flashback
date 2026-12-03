@@ -15,5 +15,5 @@ test('release gate: passes unless blocked; names the open must-fix items', () =>
     ],
   });
   assert.equal(r.result, false);
-  assert.match(r.errorMessage, /1 must-fix item open: Owner not on change\. Open the Precedent panel on PAY-40/);
+  assert.match(r.errorMessage, /1 must-fix item open: Owner not on change\. Open the Flashback panel on PAY-40/);
 });

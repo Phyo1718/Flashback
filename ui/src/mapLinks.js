@@ -7,8 +7,14 @@ export const CENTER = '__change__';
 /** A finding's colour on the map: open findings by level, acknowledged ones as accepted. */
 export const findingStatus = (f) => (f.acknowledged ? 'accepted' : f.level);
 
-/** Node ids a finding points at. */
-export const nodesForFinding = (f) => (f.evidence?.length ? [...new Set(f.evidence.map((e) => e.key))] : [CENTER]);
+/** The seal node an accepted finding gets on the map (R3): who accepted it, and why. */
+export const sealId = (f) => `seal:${f.id}`;
+
+/** Node ids a finding points at (an accepted finding also points at its seal). */
+export const nodesForFinding = (f) => [
+  ...(f.evidence?.length ? [...new Set(f.evidence.map((e) => e.key))] : [CENTER]),
+  ...(f.acknowledged ? [sealId(f)] : []),
+];
 
 /** Findings that point at a node. */
 export const findingsForNode = (nodeId, findings) => findings.filter((f) => nodesForFinding(f).includes(nodeId));
@@ -42,7 +48,7 @@ export const tourSteps = (nodes) =>
     .sort((a, b) => RANK[a.n.status] - RANK[b.n.status] || (a.n.ring ?? 0) - (b.n.ring ?? 0) || a.i - b.i)
     .map(({ n }) => n.id);
 
-/** Rovo prompt per verdict ("Ask Precedent why"). Null when there is nothing to ask about. */
+/** Rovo prompt per verdict ("Ask Flashback why"). Null when there is nothing to ask about. */
 export function askPrompt(result) {
   const key = result?.issue?.key;
   if (!key) return null;

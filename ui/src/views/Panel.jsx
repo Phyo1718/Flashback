@@ -17,6 +17,7 @@ export default function Panel({ context }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null); // finding id or 'release'
   const [notice, setNotice] = useState(null);
+  const [confirmRelease, setConfirmRelease] = useState(false);
   const [showMap, setShowMap] = useState(true);
   // Map ↔ findings link: a selected/hovered node highlights its findings; a hovered finding lights its nodes.
   const [filter, setFilter] = useState('all');
@@ -24,7 +25,7 @@ export default function Panel({ context }) {
   const [hoverNode, setHoverNode] = useState(null);
   const [rovoOn, setRovoOn] = useState(false);
   useEffect(() => {
-    // Hide "Ask Precedent why" where Rovo isn't available (not licensed, or turned off for the site).
+    // Hide "Ask Flashback why" where Rovo isn't available (not licensed, or turned off for the site).
     rovo.isEnabled().then(setRovoOn, () => setRovoOn(false));
   }, []);
   const [hoverFinding, setHoverFinding] = useState(null);
@@ -52,7 +53,8 @@ export default function Panel({ context }) {
     try {
       await fn();
     } catch (e) {
-      setNotice({ tone: 'error', text: e.message });
+      // Plain words first, a way to retry, the raw message only on request.
+      setNotice({ tone: 'error', text: "Couldn't save that. Jira may be slow or briefly unavailable.", detail: e.message, retry: () => act(id, fn) });
     } finally {
       setBusy(null);
     }
@@ -67,21 +69,33 @@ export default function Panel({ context }) {
       setNotice({ tone: 'success', text: `${fixed}. Recorded in the risk ledger.` });
       if (f.fix.type === 'create-subtask' || f.fix.type === 'link-issues') refreshIssueView();
     });
-  const onAck = (f, reason) => act(f.id, async () => setResult(await call('acknowledgeFinding', { findingId: f.id, reason })));
+  const onAck = (f, reason) =>
+    act(f.id, async () => {
+      setResult(await call('acknowledgeFinding', { findingId: f.id, reason }));
+      setNotice({ tone: 'success', text: `Risk accepted: “${f.title}”. Recorded in the signed ledger with your name and reason.` });
+    });
   const onRelease = () =>
     act('release', async () => {
       const r = await call('markReleased');
       setResult(r.result);
-      setNotice(r.released ? { tone: 'success', text: `Moved to ${r.status}. Recorded in the risk ledger.` } : { tone: 'error', text: r.reason });
+      setNotice(r.released ? { tone: 'success', text: `Moved to ${r.status}. Recorded in the risk ledger.` } : { tone: 'error', text: "Couldn't mark it as released.", detail: r.reason });
       // Jira's own status pill doesn't know we transitioned the issue; ask the issue view to reload.
       if (r.released) refreshIssueView();
     });
 
-  if (error) return <div className="pc"><div className="notice error">Precedent couldn't check this change: {error} <button className="link" onClick={load}>Retry</button></div></div>;
+  if (error)
+    return (
+      <div className="pc">
+        <div className="notice error" role="alert">
+          Flashback couldn't check this change. Jira may be slow or briefly unavailable. <button className="link" onClick={load}>Try again</button>
+          <details className="small error-detail"><summary>Details</summary>{error}</details>
+        </div>
+      </div>
+    );
   if (!result) return <Skeleton />;
-  // Same findings, explained in conversation by the Precedent Rovo agent (rules decide, AI explains).
+  // Same findings, explained in conversation by the Flashback Rovo agent (rules decide, AI explains).
   const onAsk = (prompt) =>
-    rovo.open({ type: 'forge', agentName: 'Precedent', agentKey: 'precedent-agent', prompt }).catch((e) => setNotice({ tone: 'error', text: `Couldn't open Rovo: ${e.message}` }));
+    rovo.open({ type: 'forge', agentName: 'Flashback', agentKey: 'precedent-agent', prompt }).catch((e) => setNotice({ tone: 'error', text: `Couldn't open Rovo: ${e.message}` }));
 
   if (result.incident) {
     const onLessonsSaved = (r) => {
@@ -90,15 +104,15 @@ export default function Panel({ context }) {
     };
     return (
       <div className="pc">
-        {notice && <div className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</div>}
+        {notice && <Notice n={notice} />}
         {result.lessons && <LessonsWriter key={result.lessons.page?.id ?? 'new'} incidentKey={result.issueKey} lessons={result.lessons} rovoOn={rovoOn} onAsk={onAsk} onSaved={onLessonsSaved} />}
         <RiskBefore items={result.riskBefore} />
         {result.history?.length ? (
           <IncidentHistory items={result.history} />
         ) : (
           <div className="empty">
-            <div className="empty-title">No Precedent record for the cause yet</div>
-            <p className="muted">Link this incident to the change that caused it ("is caused by"). If Precedent checked that change, you'll see who accepted which risk, and why.</p>
+            <div className="empty-title">No Flashback record for the cause yet</div>
+            <p className="muted">Link this incident to the change that caused it ("is caused by"). If Flashback checked that change, you'll see who accepted which risk, and why.</p>
           </div>
         )}
       </div>
@@ -160,7 +174,7 @@ export default function Panel({ context }) {
         </div>
         <div className="head-actions">
           {rovoOn && !done && askPrompt(result) && (
-            <button className="btn btn-subtle btn-ask" onClick={() => onAsk(askPrompt(result))}>Ask Precedent why</button>
+            <button className="btn btn-subtle btn-ask" onClick={() => onAsk(askPrompt(result))}>Ask Flashback why</button>
           )}
           <button className="link small" onClick={() => setShowMap((v) => !v)}>{showMap ? 'Hide map' : 'Show map'}</button>
         </div>
@@ -181,7 +195,7 @@ export default function Panel({ context }) {
         />
       )}
 
-      {notice && <div className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</div>}
+      {notice && <Notice n={notice} />}
 
       <IntegrityBanner integrity={result.integrity} />
 
@@ -237,9 +251,17 @@ export default function Panel({ context }) {
           <span className="muted small">This change is already {result.issue.status}.</span>
         ) : (
           <>
-            <button className="btn btn-primary" onClick={onRelease} disabled={!!busy || result.verdict === 'blocked'}>
-              {busy === 'release' ? 'Releasing…' : 'Mark as released'}
-            </button>
+            {confirmRelease ? (
+              <span className="release-confirm" role="group" aria-label="Confirm release">
+                <span className="small">Move {result.issue.key} to Done and record the verdict in the ledger?</span>
+                <button className="btn btn-primary" onClick={() => { setConfirmRelease(false); onRelease(); }}>Release</button>
+                <button className="btn btn-subtle" onClick={() => setConfirmRelease(false)}>Cancel</button>
+              </span>
+            ) : (
+              <button className="btn btn-primary" onClick={() => setConfirmRelease(true)} disabled={!!busy || result.verdict === 'blocked'}>
+                {busy === 'release' ? 'Releasing…' : 'Mark as released…'}
+              </button>
+            )}
             {result.verdict === 'blocked' && <span className="small st-text-must">Fix or resolve the must-fix items first.</span>}
           </>
         )}
@@ -256,11 +278,11 @@ function IntegrityBanner({ integrity }) {
   const n = integrity.ignored.length;
   return (
     <div className="notice error integrity-banner" role="alert">
-      <strong>{n} accepted risk{n > 1 ? 's were' : ' was'} changed outside Precedent.</strong> The verdict ignores {n > 1 ? 'them' : 'it'}.
+      <strong>{n} accepted risk{n > 1 ? 's were' : ' was'} changed outside Flashback.</strong> The verdict ignores {n > 1 ? 'them' : 'it'}.
       <ul className="integrity-list">
         {integrity.ignored.map((x) => (
           <li key={x.findingId}>
-            “{x.title ?? x.findingId}”{x.byName ? `, claimed by ${x.byName}` : ''}: {x.status === 'unsigned' ? 'no Precedent signature' : 'edited after it was signed'}
+            “{x.title ?? x.findingId}”{x.byName ? `, claimed by ${x.byName}` : ''}: {x.status === 'unsigned' ? 'no Flashback signature' : 'edited after it was signed'}
           </li>
         ))}
       </ul>
@@ -275,7 +297,7 @@ function Skeleton() {
         <div className="sk sk-chip" />
         <div className="head-text"><div className="sk sk-line" /><div className="sk sk-line short" /></div>
       </div>
-      <div className="muted small scanning">Searching Jira, JSM and Confluence for precedent…</div>
+      <div className="muted small scanning">Flashing back through Jira, JSM and Confluence…</div>
     </div>
   );
 }
@@ -286,15 +308,25 @@ function NoArea({ onSeeded }) {
       <div className="empty">
         <div className="empty-title">This change isn't mapped to an area yet</div>
         <p className="muted">
-          Precedent finds history by area: add a <strong>component</strong> to this issue, or a label like <code>area:checkout-api</code>. Admins can map whole projects in
-          Precedent settings.
+          Flashback finds history by area: add a <strong>component</strong> to this issue, or a label like <code>area:checkout-api</code>. Admins can map whole projects in
+          Flashback settings.
         </p>
         <details>
           <summary>New here? Load the demo scenario</summary>
-          <p className="muted small">Creates a fictional Payments team: two projects, incidents, runbooks and postmortems, all labelled as demo data.</p>
+          <p className="muted small">Creates Stagedoor, a fictional concert-ticketing team: two projects, incidents, runbooks and postmortems, all labelled as demo data.</p>
           <SeedRunner onDone={(s) => s.heroKey && router.navigate(`/browse/${s.heroKey}`)} />
         </details>
       </div>
+    </div>
+  );
+}
+
+function Notice({ n }) {
+  return (
+    <div className={`notice ${n.tone}`} role={n.tone === 'error' ? 'alert' : 'status'}>
+      {n.text}
+      {n.retry && <> <button className="link" onClick={n.retry}>Try again</button></>}
+      {n.detail && <details className="small error-detail"><summary>Details</summary>{n.detail}</details>}
     </div>
   );
 }

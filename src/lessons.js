@@ -4,8 +4,8 @@ import { jira, confluence, route } from './data/http.js';
 import { adfToText } from './data/adf.js';
 import { areaLabel } from './data/gather.js';
 import { draftMaterial, parseLessonItems, lessonsPageBody, lessonsPageTitle, lessonsLabels } from './engine/learn.js';
+import { DEMO_LABEL, DEMO_LABELS } from './engine/labels.js';
 
-const DEMO_LABEL = 'precedent-demo';
 
 // Learning loop (M12): facts for the Rovo draft, and saving the lessons a human approved.
 // Reads and the Confluence write run as the calling user, so the page is theirs and their permissions apply.
@@ -47,7 +47,7 @@ async function upsertPage({ existing, spaceKey, title, body }) {
       status: 'current',
       title: cur.title,
       body: storage,
-      version: { number: cur.version.number + 1, message: 'Lessons re-approved in Precedent' },
+      version: { number: cur.version.number + 1, message: 'Lessons re-approved in Flashback' },
     });
   }
   const space = (await confluence.get(route`/wiki/api/v2/spaces?keys=${spaceKey}`)).results?.[0];
@@ -78,7 +78,7 @@ export async function saveLessons(incidentKey, input, accountId, { via } = {}) {
   await confluence.post(
     route`/wiki/rest/api/content/${page.id}/label`,
     // lessons on demo incidents are demo data too: the demo reset retires them with the rest
-    [...lessonsLabels(incidentKey, areaLabel(lessons.area)), ...(ctx.issue.labels?.includes(DEMO_LABEL) ? [DEMO_LABEL] : [])].map((name) => ({ prefix: 'global', name })),
+    [...lessonsLabels(incidentKey, areaLabel(lessons.area)), ...(DEMO_LABELS.some((l) => ctx.issue.labels?.includes(l)) ? [DEMO_LABEL] : [])].map((name) => ({ prefix: 'global', name })),
   );
   const url = page._links?.base && page._links?.webui ? `${page._links.base}${page._links.webui}` : lessons.page?.url ?? null;
 

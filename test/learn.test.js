@@ -46,7 +46,7 @@ test('approvalsFrom: latest signed approval per text; tampered entries do not co
   assert.equal(m.has('Forged lesson'), false);
 });
 
-// A lesson approved today for OPS-11 (an incident 40 days ago), on a Precedent companion page created today.
+// A lesson approved today for OPS-11 (an incident 40 days ago), on a Flashback companion page created today.
 const approvedLesson = { incidentKey: 'OPS-11', text: 'Replay jobs must dedupe by payment_intent id before charging', pageId: '900', pageTitle: 'Lessons: OPS-11' };
 const pages = new Map([['900', { id: '900', labels: ['postmortem', 'incident-ops-11', LESSONS_LABEL], createdAt: NOW }]]);
 const approvals = new Map([['OPS-11', approvalsFrom([{ kind: 'lessons', items: [approvedLesson.text], byName: 'Dana', at: NOW, integrity: 'ok' }])]]);
@@ -57,7 +57,7 @@ test('annotateLessons: companion-page lessons get writtenAt and approvedBy; othe
   assert.deepEqual(a, plain);
   assert.equal(b.writtenAt, NOW);
   assert.equal(b.approvedBy.byName, 'Dana');
-  // text edited on the page outside Precedent: still a lesson, but not "approved by"
+  // text edited on the page outside Flashback: still a lesson, but not "approved by"
   const [edited] = annotateLessons([{ ...approvedLesson, text: 'Edited on the page' }], pages, approvals);
   assert.equal(edited.approvedBy, undefined);
 });

@@ -4,7 +4,8 @@ import { areaLabel, gatherContext } from '../data/gather.js';
 import { asOf } from '../engine/context.js';
 import { checkChange } from '../engine/checkChange.js';
 import { getSeed, setSeed, setConfig, getConfig, clearIssueData, clearReplayCache, addAck } from '../store.js';
-import { SPACE, PROJECTS, COMPONENTS, SYNTH_NOTE, CAUSING_CHANGES, INCIDENTS, HISTORY, DEMO_CHANGES, ACCEPTED_RISKS, runbooks, postmortemBody } from './scenario.js';
+import { AREAS, BLOCKER, SPACE, PROJECTS, COMPONENTS, SYNTH_NOTE, CAUSING_CHANGES, INCIDENTS, HISTORY, DEMO_CHANGES, ACCEPTED_RISKS, runbooks, postmortemBody } from './scenario.js';
+import { DEMO_LABEL, DEMO_LABELS, STALE_LABEL } from '../engine/labels.js';
 
 // "Load demo scenario" — runs as a sequence of small steps invoked one by one from the UI, so each stays
 // well inside the 25 s resolver limit and the user sees progress. State lives in KVS under `seed`.
@@ -12,7 +13,7 @@ import { SPACE, PROJECTS, COMPONENTS, SYNTH_NOTE, CAUSING_CHANGES, INCIDENTS, HI
 
 export const STEPS = [
   { id: 'reset', label: 'Clearing previous demo' },
-  { id: 'project-changes', label: 'Creating Payments project' },
+  { id: 'project-changes', label: 'Creating Ticketing project' },
   { id: 'project-incidents', label: 'Creating Incidents project' },
   { id: 'components', label: 'Adding components' },
   { id: 'changes', label: 'Creating change history' },
@@ -25,7 +26,6 @@ export const STEPS = [
 
 const SYNTH = 'precedent.synthetic';
 const daysAgoIso = (d, h = 0) => new Date(Date.now() - d * 864e5 + h * 36e5).toISOString();
-const DEMO_LABEL = 'precedent-demo';
 
 async function exists(r) {
   try {
@@ -101,7 +101,7 @@ async function eachOnce(state, name, items, fn) {
 // demo label inside the demo project are touched, never anything else.
 async function clearDemoIssues(state, name, projectKey) {
   await once(state, `${name}-find`, async () => {
-    const jql = `project = "${projectKey}" AND labels = "${DEMO_LABEL}"`;
+    const jql = `project = "${projectKey}" AND labels in (${DEMO_LABELS.map((l) => `"${l}"`).join(', ')})`;
     const res = await jira.get(route`/rest/api/3/search/jql?jql=${jql}&fields=key&maxResults=100`);
     state[`${name}Stale`] = (res.issues ?? []).map((i) => i.key);
   });
@@ -112,7 +112,7 @@ async function clearDemoIssues(state, name, projectKey) {
 const STALE_PREFIX = '[stale demo';
 // Old demo pages: rename (titles must be unique per space, and the space is reused; the page id keeps a page retired by
 // this reset from clashing with the same page retired by an earlier one) and swap every label for
-// precedent-stale, so neither the runbook nor the lessons search can find them. Page stays readable; nothing deleted.
+// the stale label, so neither the runbook nor the lessons search can find them. Page stays readable; nothing deleted.
 async function retirePage(id) {
   const page = await confluence.get(route`/wiki/api/v2/pages/${id}?body-format=storage`);
   if (!page.title.startsWith(STALE_PREFIX)) {
@@ -121,16 +121,16 @@ async function retirePage(id) {
       status: 'current',
       title: `${STALE_PREFIX} ${id}] ${page.title}`.slice(0, 255),
       body: { representation: 'storage', value: page.body.storage.value },
-      version: { number: page.version.number + 1, message: 'Precedent demo reset' },
+      version: { number: page.version.number + 1, message: 'Flashback demo reset' },
     });
   }
   const { results = [] } = await confluence.get(route`/wiki/api/v2/pages/${id}/labels?limit=100`);
-  for (const l of results.filter((x) => x.name !== 'precedent-stale')) {
+  for (const l of results.filter((x) => x.name !== STALE_LABEL)) {
     await confluence.del(route`/wiki/rest/api/content/${id}/label?name=${l.name}`).catch((e) => {
       if (e.status !== 404) throw e;
     });
   }
-  await confluence.post(route`/wiki/rest/api/content/${id}/label`, [{ prefix: 'global', name: 'precedent-stale' }]);
+  await confluence.post(route`/wiki/rest/api/content/${id}/label`, [{ prefix: 'global', name: STALE_LABEL }]);
 }
 
 // Delete if allowed; new projects often don't grant "Delete issues" even to the creator. Otherwise make the
@@ -142,7 +142,7 @@ async function retireIssue(key) {
     if (e.status !== 403) throw e;
     const { fields } = await jira.get(route`/rest/api/3/issue/${key}?fields=summary`);
     const summary = fields.summary.startsWith('[stale demo]') ? fields.summary : `[stale demo] ${fields.summary}`.slice(0, 255);
-    await jira.put(route`/rest/api/3/issue/${key}`, { fields: { summary, components: [], labels: ['precedent-stale'] } });
+    await jira.put(route`/rest/api/3/issue/${key}`, { fields: { summary, components: [], labels: [STALE_LABEL] } });
   }
 }
 
@@ -156,7 +156,7 @@ async function once(state, name, fn) {
 
 const steps = {
   // Reset: retire the previous demo (issues, pages, acknowledgements/ledger) before seeding fresh. No-op on a first load.
-  // Scope is strictly the demo: issues labelled precedent-demo in the demo projects, pages labelled precedent-demo.
+  // Scope is strictly the demo: issues with a demo label (current or legacy) in the demo projects, pages with a demo label.
   async reset(state) {
     await once(state, 'prev', async () => {
       state.prev = (await getConfig()).demo ?? null;
@@ -168,7 +168,7 @@ const steps = {
     }
     await eachOnce(state, 'kvs', retired, (key) => clearIssueData(key).catch((e) => Promise.reject(new Error(`clear data ${key}: ${e.message}`))));
     await once(state, 'pages-find', async () => {
-      const cql = `type = page AND label = "${DEMO_LABEL}"`;
+      const cql = `type = page AND label in (${DEMO_LABELS.map((l) => `"${l}"`).join(', ')})`;
       const res = await confluence.get(route`/wiki/rest/api/content/search?cql=${cql}&limit=100`);
       state.stalePages = (res.results ?? []).map((p) => p.id);
     });
@@ -194,7 +194,7 @@ const steps = {
   },
 
   async components(state) {
-    for (const [project, names] of [[state.changesKey, COMPONENTS], [state.incidentsKey, COMPONENTS.filter((n) => n !== 'storefront-ui')]]) {
+    for (const [project, names] of [[state.changesKey, COMPONENTS], [state.incidentsKey, COMPONENTS.filter((n) => n !== AREAS.quiet)]]) {
       const have = new Set((await jira.get(route`/rest/api/3/project/${project}/components`)).map((c) => c.name));
       for (const name of names.filter((n) => !have.has(n))) {
         await jira.post(route`/rest/api/3/component`, { name, project, leadAccountId: state.me.accountId, assigneeType: 'UNASSIGNED' });
@@ -203,7 +203,7 @@ const steps = {
   },
 
   async changes(state) {
-    const blocker = { id: 'blocker', area: 'refunds', summary: 'Refund ETA endpoint in payments-core', description: 'Expose expected settlement date per refund.' };
+    const blocker = BLOCKER;
     const items = [
       ...CAUSING_CHANGES.map((c) => ({ ...c, done: true })),
       ...HISTORY.map(([area, summary, releasedDaysAgo], i) => ({ id: `h${i}`, area, summary, releasedDaysAgo, description: 'Rollback: revert the release.', done: true })),
@@ -297,7 +297,7 @@ const steps = {
         await jira.post(route`/rest/api/3/issueLink`, {
           type: { name: state.causeLinkType },
           // Jira's API is inverted: inwardIssue gets the *outward* phrase. This makes the incident read
-          // "is caused by PAY-x" (verified on the demo site; the engine itself is direction-agnostic).
+          // "is caused by TIX-x" (verified on the demo site; the engine itself is direction-agnostic).
           inwardIssue: { key: state.keys[inc.causedBy] },
           outwardIssue: { key },
         }).catch((e) => console.warn('link failed', e.message));
@@ -308,7 +308,7 @@ const steps = {
 
   async confluence(state) {
     await once(state, 'space', async () => {
-      // Reset: reuse the previous demo space instead of creating PAYOPS123, PAYOPS456… on every run.
+      // Reset: reuse the previous demo space instead of creating TIXOPS123, TIXOPS456… on every run.
       if (state.prev?.spaceKey) {
         const res = await confluence.get(route`/wiki/api/v2/spaces?keys=${state.prev.spaceKey}`);
         if (res.results?.length) {
@@ -355,7 +355,7 @@ const steps = {
   },
 
   // Signed acceptances dated just before each change's synthetic release. The finding id comes from the engine itself
-  // (as of the release date), so the ack matches what Precedent would have raised then. Reason text is labelled [demo].
+  // (as of the release date), so the ack matches what Flashback would have raised then. Reason text is labelled [demo].
   async 'accepted-risks'(state) {
     const shipped = new Map([...CAUSING_CHANGES, ...HISTORY.map(([, , releasedDaysAgo], i) => ({ id: `h${i}`, releasedDaysAgo }))].map((c) => [c.id, c]));
     await eachOnce(state, 'acks', ACCEPTED_RISKS, async (a) => {

@@ -3,12 +3,13 @@ import { gatherContext, searchJql, jqlQuote, SYNTH, findIncidents } from './data
 import { jira, route } from './data/http.js';
 import { getConfig, getReplayCache, setReplayCache, verifiedLedger } from './store.js';
 import { LEDGER_PROP } from './engine/ledger.js';
-import { replayIncident, summariseReplays } from './engine/replay.js';
+import { replayIncident } from './engine/replay.js';
 import { byRisk, changeRow, ledgerForProject, replayRow } from './engine/radar.js';
-import { asOf } from './engine/context.js';
-import { checkChange } from './engine/checkChange.js';
-import { buildTrend, lastRelease } from './engine/trend.js';
-import { evaluate, acceptedOutcomes, releaseDateOf, OUTCOME_DAYS } from './engine/eval.js';
+import { lastRelease } from './engine/trend.js';
+import { acceptedOutcomes, releaseDateOf } from './engine/eval.js';
+import { NOT_STALE_JQL } from './engine/labels.js';
+import { fitResult } from './engine/flashback.js';
+import { shipPoint, replayRows, assembleReplay } from './engine/replayModel.js';
 
 // Release Radar (project page): every open change by risk, the project's ledger, and Hindsight replay.
 // All of it goes through the same runCheck/checkChange as the issue panel.
@@ -17,7 +18,7 @@ const MAX_CHANGES = 15; // ~6–8 REST calls per check, run in parallel: stays w
 const MAX_SHIPS = 25; // risk trend: most recently resolved changes; recorded ones cost no extra calls
 
 export async function radarChanges(projectKey) {
-  const jql = `project = ${jqlQuote(projectKey)} AND statusCategory != Done AND issuetype not in subTaskIssueTypes() AND (labels is EMPTY OR labels != "precedent-stale") ORDER BY updated DESC`;
+  const jql = `project = ${jqlQuote(projectKey)} AND statusCategory != Done AND issuetype not in subTaskIssueTypes() AND ${NOT_STALE_JQL} ORDER BY updated DESC`;
   const issues = await searchJql(jql, ['summary'], [], MAX_CHANGES);
   const cache = new Map(); // shared area lookups across the batch
   const rows = await Promise.all(
@@ -40,7 +41,7 @@ export async function radarLedger(projectKey) {
   const perIssue = issues.map((i) => ({ issue: i, entries: verifiedLedger(i.key, i.properties?.[LEDGER_PROP]).entries }));
   const outcomes = await ledgerOutcomes(perIssue).catch((e) => (console.warn('ledger outcomes failed', e.message), new Map()));
   const entries = perIssue
-    .flatMap(({ entries: es }) => es)
+    .flatMap(({ issue, entries: es }) => es.map((e) => ({ ...e, issueSummary: issue.fields?.summary ?? null })))
     .map((e) => (e.kind === 'ack' && outcomes.has(outcomeKey(e)) ? { ...e, outcome: outcomes.get(outcomeKey(e)) } : e))
     .sort((a, b) => (a.at < b.at ? 1 : -1));
   return ledgerForProject(entries, projectKey).slice(0, 200);
@@ -97,7 +98,7 @@ async function causedIncidents(projectKey) {
   return out;
 }
 
-/** Hindsight for one incident (Rovo / MCP): would Precedent have flagged the change that caused it? */
+/** Hindsight for one incident (Rovo / MCP): would Flashback have flagged the change that caused it? */
 export async function replayOne(incidentKey) {
   const issue = await jira.get(route`/rest/api/3/issue/${incidentKey}?fields=summary,issuelinks&properties=${SYNTH}`);
   const changeKey = causesOf(issue)[0];
@@ -116,40 +117,25 @@ export async function replayOne(incidentKey) {
  * because release entries from before M13 don't store findings.
  */
 async function shippedPoints(projectKey, ctxOf) {
-  const jql = `project = ${jqlQuote(projectKey)} AND statusCategory = Done AND issuetype not in subTaskIssueTypes() AND (labels is EMPTY OR labels != "precedent-stale") ORDER BY resolutiondate DESC`;
+  const jql = `project = ${jqlQuote(projectKey)} AND statusCategory = Done AND issuetype not in subTaskIssueTypes() AND ${NOT_STALE_JQL} ORDER BY resolutiondate DESC`;
   const issues = await searchJql(jql, ['summary', 'resolutiondate'], [SYNTH, LEDGER_PROP], MAX_SHIPS);
   const points = await Promise.all(
     issues.map(async (i) => {
-      const summary = i.fields?.summary ?? null;
       const entries = verifiedLedger(i.key, i.properties?.[LEDGER_PROP]).entries;
-      const recorded = lastRelease(entries);
-      const releasedAt = releaseDateOf({ recordedAt: recorded?.at, synthReleasedAt: i.properties?.[SYNTH]?.releasedAt, resolutiondate: i.fields?.resolutiondate });
+      const releasedAt = releaseDateOf({ recordedAt: lastRelease(entries)?.at, synthReleasedAt: i.properties?.[SYNTH]?.releasedAt, resolutiondate: i.fields?.resolutiondate });
       if (!releasedAt) return null;
       const ctx = await ctxOf(i.key).catch(() => null);
-      if (!ctx && !recorded) return null;
-      const past = ctx ? checkChange(asOf(ctx, releasedAt)) : null;
-      return {
-        key: i.key,
-        summary,
-        releasedAt,
-        verdict: recorded?.verdict ?? past.verdict,
-        source: recorded ? 'recorded' : 'reconstructed',
-        checks: recorded?.checks ?? past?.findings.map((f) => f.checkId) ?? [],
-        area: ctx?.area?.name ?? null,
-        ackEntries: entries.filter((e) => e.kind === 'ack'),
-        areaIncidents: (ctx?.incidents ?? []).map(({ key, summary: s, occurredAt, causedBy }) => ({ key, summary: s, occurredAt, causedBy: causedBy ?? [] })),
-        synthetic: !!i.properties?.[SYNTH],
-      };
+      return shipPoint({ key: i.key, summary: i.fields?.summary ?? null, releasedAt, entries, ctx, synthetic: !!i.properties?.[SYNTH] });
     }),
   );
   return points.filter(Boolean);
 }
 
-/** Hindsight: for each incident caused by a change here, would Precedent have flagged that change when it shipped? */
+/** Hindsight: for each incident caused by a change here, would Flashback have flagged that change when it shipped? */
 export async function radarReplay(projectKey, { refresh = false } = {}) {
   if (!refresh) {
     const cached = await getReplayCache(projectKey);
-    if (cached?.evaluation) return cached; // caches from before M13 have no scorecard: rebuild once
+    if (cached?.evaluation?.whatIf && cached?.timeline) return cached; // older caches lack the scorecard / timeline / what-if: rebuild once
   }
   // one gatherContext per change, shared by the replay and the trend
   const ctxs = new Map();
@@ -158,29 +144,11 @@ export async function radarReplay(projectKey, { refresh = false } = {}) {
     if (!ctxs.has(key)) ctxs.set(key, gatherContext(key, { cache }));
     return ctxs.get(key);
   };
-  const [pairs, ships] = await Promise.all([causedIncidents(projectKey), shippedPoints(projectKey, ctxOf)]);
-  const skipped = [];
-  const rows = await Promise.all(
-    [...new Set(pairs.map((p) => p.changeKey))].map(async (changeKey) => {
-      const [ctx, releasedAt] = await Promise.all([ctxOf(changeKey), releasedAtOf(changeKey)]);
-      return pairs
-        .filter((p) => p.changeKey === changeKey)
-        .map((p) => {
-          const incident = ctx.incidents.find((i) => i.key === p.incidentKey);
-          if (!ctx.area || !incident) return skipped.push({ ...p, reason: 'Incident and change are not in the same area' }) && null;
-          if (!releasedAt) return skipped.push({ ...p, reason: 'Change has no release date' }) && null;
-          return replayRow(replayIncident(ctx, incident, releasedAt));
-        })
-        .filter(Boolean);
-    }),
-  );
-  const replays = rows.flat().sort((a, b) => (a.incident.occurredAt < b.incident.occurredAt ? -1 : 1));
-  const { caught, total } = summariseReplays(replays);
-  const incidents = replays.map((r) => ({ key: r.incident.key, summary: r.incident.summary, occurredAt: r.incident.occurredAt, changeKey: r.change.key }));
-  const trend = buildTrend(ships, incidents, { now: new Date().toISOString() });
-  const synthetic = ships.some((s) => s.synthetic) || pairs.some((p) => p.synthetic);
-  const evaluation = { ...evaluate(ships, pairs, { synthetic, limit: MAX_SHIPS }), outcomes: acceptedOutcomes(ships), outcomeDays: OUTCOME_DAYS };
-  const result = { at: new Date().toISOString(), caught, total, replays, skipped, trend, evaluation };
+  const [pairs, ships, config] = await Promise.all([causedIncidents(projectKey), shippedPoints(projectKey, ctxOf), getConfig()]);
+  const changeKeys = [...new Set(pairs.map((p) => p.changeKey))];
+  const gathered = new Map(await Promise.all(changeKeys.map(async (k) => [k, await Promise.all([ctxOf(k), releasedAtOf(k)])])));
+  const { replays, skipped } = replayRows(pairs, (k) => gathered.get(k)?.[0], (k) => gathered.get(k)?.[1]);
+  const result = fitResult(assembleReplay({ pairs, ships, replays, skipped, config, limit: MAX_SHIPS }));
   await setReplayCache(projectKey, result);
   return result;
 }

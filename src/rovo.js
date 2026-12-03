@@ -35,7 +35,7 @@ async function withAccess(payload, context, issueKey, fn) {
   } catch (e) {
     if (!needsAuth(e)) throw e;
     const accountId = accountIdOf(payload, context);
-    if (!accountId) return { error: 'Precedent could not identify who is asking, so it will not read this issue on their behalf.' };
+    if (!accountId) return { error: 'Flashback could not identify who is asking, so it will not read this issue on their behalf.' };
     runAsApp();
     if (!(await canBrowse(accountId, issueKey))) return { error: `You don't have permission to see ${issueKey}.` };
     console.log('rovo tool: asUser unavailable, used asApp after permission check');
@@ -74,7 +74,7 @@ export const replayIncidentTool = tool('replay-incident', async (payload, contex
 export const acknowledgeFindingTool = tool('acknowledge-finding', async (payload, context) => {
   const key = issueKeyOf(payload);
   const accountId = accountIdOf(payload, context);
-  if (!accountId) return { error: 'Precedent could not identify who is accepting this risk, so nothing was recorded.' };
+  if (!accountId) return { error: 'Flashback could not identify who is accepting this risk, so nothing was recorded.' };
   return withAccess(payload, context, key, async () => {
     const before = await runCheck(key);
     const f = findFinding(before.findings ?? [], payload.finding);
@@ -96,7 +96,7 @@ export const draftLessonsTool = tool('draft-lessons', async (payload, context) =
 export const saveLessonsTool = tool('save-lessons', async (payload, context) => {
   const key = issueKeyOf(payload, 'incidentKey');
   const accountId = accountIdOf(payload, context);
-  if (!accountId) return { error: 'Precedent could not identify who is approving these lessons, so nothing was saved.' };
+  if (!accountId) return { error: 'Flashback could not identify who is approving these lessons, so nothing was saved.' };
   runAsUser();
   try {
     const r = await saveLessons(key, payload.lessons, accountId, { via: 'AI assistant' });
@@ -106,7 +106,7 @@ export const saveLessonsTool = tool('save-lessons', async (payload, context) => 
       page: r.page.url ?? r.page.title,
     };
   } catch (e) {
-    if (needsAuth(e)) return { error: `Precedent can't write to Confluence as you from here yet. Open ${key} in Jira and save the lessons from the Precedent panel.` };
+    if (needsAuth(e)) return { error: `Flashback can't write to Confluence as you from here yet. Open ${key} in Jira and save the lessons from the Flashback panel.` };
     throw e;
   }
 });
@@ -114,18 +114,18 @@ export const saveLessonsTool = tool('save-lessons', async (payload, context) => 
 const PROJECT_KEY_RE = /^[A-Z][A-Z0-9_]{0,19}$/;
 
 /**
- * How accurate is Precedent on a project: the same cached scorecard as the Hindsight tab. asUser only: the scorecard
+ * How accurate is Flashback on a project: the same cached scorecard as the Hindsight tab. asUser only: the scorecard
  * spans many issues, so there is no per-issue permission check that could stand in for the caller (no asApp fallback).
  */
 export const evaluateProjectTool = tool('evaluate-project', async (payload) => {
   const raw = payload.projectKey || payload.context?.jira?.projectKey || String(payload.context?.jira?.issueKey ?? '').split('-')[0];
   const key = String(raw ?? '').trim().toUpperCase();
-  if (!PROJECT_KEY_RE.test(key)) return { error: 'Which project? Give a Jira project key, for example PAY.' };
+  if (!PROJECT_KEY_RE.test(key)) return { error: 'Which project? Give a Jira project key, for example TIX.' };
   runAsUser();
   try {
     return evaluationOut(key, await radarReplay(key));
   } catch (e) {
-    if (needsAuth(e)) return { error: `Precedent can't read ${key} as you from here yet. Open Release Radar → Hindsight in ${key} to see the scorecard.` };
+    if (needsAuth(e)) return { error: `Flashback can't read ${key} as you from here yet. Open Release Radar → Replay in ${key} to see the scorecard.` };
     throw e;
   }
 });

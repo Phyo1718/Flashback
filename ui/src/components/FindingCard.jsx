@@ -44,7 +44,7 @@ const FindingCard = forwardRef(function FindingCard({ finding: f, mark = '', onH
           ))}
         </ul>
       )}
-      {f.approvedBy && <p className="muted small approved-by">Approved by {f.approvedBy.byName} in Precedent · {fmtDate(f.approvedBy.at)}</p>}
+      {f.approvedBy && <p className="muted small approved-by">Approved by {f.approvedBy.byName} in Flashback · {fmtDate(f.approvedBy.at)}</p>}
       {f.ackIgnored && <p className="small integrity-note" role="note">⚠ {f.ackIgnored.note}</p>}
       {f.escalatedBy && <p className="muted small">Raised to must-fix because this area has recent incident history.</p>}
       {f.evidence?.length > 0 && (
@@ -64,7 +64,8 @@ const FindingCard = forwardRef(function FindingCard({ finding: f, mark = '', onH
           }}
         >
           <label className="small" htmlFor={`r-${f.id}`}>Why is this risk acceptable? Your name and reason go into the risk ledger.</label>
-          <textarea id={`r-${f.id}`} value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} autoFocus placeholder="e.g. Idempotency key is already enforced by PAY-120" />
+          <textarea id={`r-${f.id}`} aria-describedby={`rh-${f.id}`} value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} autoFocus placeholder="e.g. Seat locks are already checked by order id since TIX-12" />
+          <span id={`rh-${f.id}`} className="muted small">{reason.trim().length < 5 ? 'At least 5 characters, in your own words.' : 'Recorded with your name; it cannot be edited later.'}</span>
           <div className="actions">
             <button className="btn btn-primary" type="submit" disabled={locked || reason.trim().length < 5}>{busy ? 'Saving…' : 'Accept risk'}</button>
             <button className="btn btn-subtle" type="button" onClick={() => setAcking(false)}>Cancel</button>
