@@ -5,7 +5,7 @@ modules:
       resolver:
         function: resolver
       title: Flashback
-      icon: resource:icons;precedent.svg
+      icon: resource:icons;flashback.svg
   jira:adminPage:
     - key: precedent-admin
       resource: ui
@@ -18,7 +18,7 @@ modules:
       resolver:
         function: resolver
       title: Release Radar
-      icon: resource:icons;precedent.svg
+      icon: resource:icons;flashback.svg
   confluence:contentBylineItem:
     - key: precedent-byline
       resource: ui
@@ -26,7 +26,7 @@ modules:
         function: resolver
       title: Flashback
       tooltip: Flashback runbook check
-      icon: resource:icons;precedent.svg
+      icon: resource:icons;flashback.svg
       viewportSize: large
       dynamicProperties:
         function: byline-properties
