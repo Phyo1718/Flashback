@@ -176,18 +176,24 @@ export function Scrubber({ timeline, IssueLink, openChanges = [] }) {
   const nowBlocked = openChanges.filter((c) => c.verdict === 'blocked').sort((a, b) => (b.area === lastCaughtArea) - (a.area === lastCaughtArea)).slice(0, 2);
   const shipMs = ship ? Date.parse(ship.at) : null;
   const ahead = ship ? ship.caused.map((k) => events.find((e) => e.key === k)).filter(Boolean) : [];
+  // One quiet announcement per release under the handle (not per animation frame).
+  const [announce, setAnnounce] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setAnnounce(ship ? `${ship.key} ${ship.summary ?? ''}: Flashback would have said ${VERDICT[ship.verdict]}. Warned before ${st.caught} of ${st.causedTotal} incidents so far.` : ''), 400);
+    return () => clearTimeout(id);
+  }, [ship?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const valueText = `${fmt(t)}. ${ship ? `Last release: ${ship.key}, ${VERDICT[ship.verdict]}.` : 'Before the first release.'} ${st.incidents} incident${st.incidents === 1 ? '' : 's'} so far; warned before ${st.caught} of ${st.causedTotal}.`;
 
   return (
     <section className="fb" aria-labelledby="fb-title">
       <div className="fb-head">
         <div className="fb-titles">
-          <h3 id="fb-title" className="fb-title">Flashback</h3>
+          <h3 id="fb-title" className="fb-title">Your incident history, replayed</h3>
           <p className="small muted fb-sub">Drag back to the day before an incident. Only what the team knew that day counts.</p>
         </div>
-        <div className="fb-score" aria-live="polite">
+        <div className="fb-score">
           <span className="fb-score-num">{st.caught}<span className="fb-score-of">/{st.causedTotal}</span></span>
-          <span className="small">warned before<br />so far</span>
+          <span className="small">incidents Flashback<br />warned about so far</span>
         </div>
       </div>
 
@@ -197,9 +203,12 @@ export function Scrubber({ timeline, IssueLink, openChanges = [] }) {
         </button>
         <button className="btn btn-subtle" onClick={() => jump(-1)} aria-label="Previous event">←</button>
         <button className="btn btn-subtle" onClick={() => jump(1)} aria-label="Next event">→</button>
-        {jumps.length > 0 && <span className="small muted fb-jump-label">Jump to the warning before</span>}
+        <button className="btn btn-subtle" onClick={() => { setPlaying(false); glide(end, 450); }} disabled={t >= end - DAY}>Today</button>
+      </div>
+      <div className="fb-moments small" role="group" aria-label="Key moments">
+        {jumps.length > 0 && <span className="muted">Key moments, the warning before:</span>}
         {jumps.map((i) => (
-          <button key={i.key} className="fchip fb-jump" onClick={() => { setPlaying(false); glide(Date.parse(i.warnedAt)); }}>
+          <button key={i.key} className="link fb-jump" onClick={() => { setPlaying(false); glide(Date.parse(i.warnedAt)); }}>
             {i.key}
           </button>
         ))}
@@ -236,7 +245,7 @@ export function Scrubber({ timeline, IssueLink, openChanges = [] }) {
             return (
               <g key={s.key} transform={`translate(${xOf(s.ms)},${TICK_Y})`} className={`fb-ship fb-ship-${s.verdict}${past ? ' past' : ''}${s.source === 'reconstructed' ? ' recon' : ''}`}>
                 {warns && past && <circle r="11" className={`fb-warn-ring${st.ship?.key === s.key ? ' live' : ''}`} />}
-                <rect x="-3" y="-8" width="6" height="16" rx="2" />
+                {s.verdict === 'blocked' ? <rect x="-3.5" y="-11" width="7" height="22" rx="1" /> : s.verdict === 'care' ? <path d="M-3,-8 h6 v16 h-6 z M-3,-1 h6" /> : <rect x="-3" y="-4" width="6" height="8" rx="2" />}
               </g>
             );
           })}
@@ -272,15 +281,17 @@ export function Scrubber({ timeline, IssueLink, openChanges = [] }) {
           onPointerDown={onDown}
         />
         <div className="fb-legend small muted" aria-hidden="true">
-          <span><i className="lg-tick lg-tick-blocked" />Blocked</span>
+          <span><i className="lg-tick lg-tick-blocked" />Blocked (tall)</span>
           <span><i className="lg-tick lg-tick-care" />Ship with care</span>
-          <span><i className="lg-tick lg-tick-ready" />Ready</span>
+          <span><i className="lg-tick lg-tick-ready" />Ready (short)</span>
           <span><i className="lg-inc" />Incident</span>
+          <span><i className="lg-ring" />Release Flashback would have flagged</span>
           <span><i className="lg-arc lg-arc-warned" />Warned before it</span>
           <span><i className="lg-arc lg-arc-missed" />No warning</span>
         </div>
       </div>
 
+      <p className="sr-only" aria-live="polite">{announce}</p>
       <AsOf t={t} ship={ship} shipMs={shipMs} ahead={ahead} IssueLink={IssueLink} atEnd={t >= end - DAY} nowBlocked={nowBlocked} st={st} />
     </section>
   );
@@ -316,7 +327,7 @@ function AsOf({ t, ship, shipMs, ahead, IssueLink, atEnd, nowBlocked, st }) {
   // Incidents this release caused that have already happened at `t` (others in the area aren't its story).
   const happened = ahead.filter((i) => Date.parse(i.at) <= t);
   return (
-    <div className="fb-asof" aria-live="polite">
+    <div className="fb-asof">
       <div className="fb-asof-text">
         <p className="small muted fb-asof-date">As of {fmt(t)}</p>
         <p className="fb-asof-ship">
@@ -329,7 +340,8 @@ function AsOf({ t, ship, shipMs, ahead, IssueLink, atEnd, nowBlocked, st }) {
         {snap?.findings?.length ? (
           <ul className="fb-findings">
             {snap.findings.slice(0, 3).map((f) => (
-              <li key={f.id} className={`st-text-${f.level}`} onMouseEnter={() => setLit(f.evidence.map((e) => e.key))} onMouseLeave={() => setLit(null)}>
+              <li key={f.id} tabIndex={0} aria-label={`${f.level === 'must' ? 'Must fix' : 'Review'}: ${f.title}. Highlights its evidence on the map.`} className={`fb-finding fb-finding-${f.level}`} onMouseEnter={() => setLit(f.evidence.map((e) => e.key))} onMouseLeave={() => setLit(null)} onFocus={() => setLit(f.evidence.map((e) => e.key))} onBlur={() => setLit(null)}>
+                <span className={`fb-level fb-level-${f.level}`}>{f.level === 'must' ? 'Must fix' : 'Review'}</span>
                 <strong>{f.title}</strong>
                 {f.quotes?.[0] && <span className="fb-quote">“{f.quotes[0]}”</span>}
               </li>
@@ -355,6 +367,7 @@ function AsOf({ t, ship, shipMs, ahead, IssueLink, atEnd, nowBlocked, st }) {
       {result && (
         <div className="fb-asof-map">
           <BlastMap
+            compact
             key={ship.key}
             result={result}
             filter="all"

@@ -32,8 +32,9 @@ rules rather than an opaque score. Every finding links to its evidence.
 
 \* Escalates to must when the area has recent incident history.
 
-The **blast map** draws the search itself: concentric rings around the change (area → incidents and pages →
-people and related changes), each coloured by what the checks found. You see how deep the search went, not just
+The **ripple map** draws the search itself, ring by ring from the change outward: _what broke_ (incidents), _what we
+learned_ (each postmortem hangs off its own incident, plus runbooks) and _who_ (the owner, related changes, and a seal
+for every accepted risk showing who accepted it and why). Nodes are coloured by what the checks found. You see how deep the search went, not just
 its conclusion. The map is the way in: select a node (mouse or keyboard) to see its findings and jump
 to them, hover a finding to light up its evidence, and filter by Must fix / Review / Accepted. After release, the panel
 switches from "can this ship?" to "what did shipping it do?" and names the incident the change caused.
@@ -53,7 +54,10 @@ earlier postmortem ("Any change to seat availability must be load-tested at on-s
 how many incidents Flashback would have warned about so far.
 
 **Release Radar** (project page, next to Board and List) has three tabs: every open change sorted by risk, the project's
-ledger (who fixed or accepted what, and why), and **Replay**. Replay re-runs the checks on the changes that
+ledger, and **Replay**. The ledger opens with **risk receipts**: every accepted risk as a receipt (who, why,
+when) stamped with how it turned out: _Bit back_ (the change caused an incident within 30 days), _Incident nearby_
+(same area, not linked), _Held up_, or _Watching_. Only risks accepted before release get an outcome.
+**Replay** Replay re-runs the checks on the changes that
 caused past incidents, using only the data that existed before each release, and shows which incidents would have been
 flagged, with the quoted lessons, or an honest reason for a miss. Only checks based on what the team already knew
 count, not generic hygiene. Above it, a **scorecard** covers the last 25 shipped changes: a confusion matrix (flagged at
@@ -117,7 +121,7 @@ ledger entries are cleared, and the Confluence space is reused. Tip for a clean 
   show their outcome (one followed by the incident it caused a day later, one by an unrelated incident in the same area).
 - Full loop verified on the demo site: Blocked → fix → fix → acknowledge → Ready → released, and the follow-up
   incident shows the recorded history.
-- 88 tests (`npm test`): verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
+- 102 tests (`npm test`): verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
   backlink, release gate, map ↔ finding links, post-release wording, reset scope, Radar ordering and ledger scope, AI tool output.
 
 ## Data and privacy

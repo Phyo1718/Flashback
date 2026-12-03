@@ -3,7 +3,7 @@ import { router } from '@forge/bridge';
 import { fmtDate } from '../format.js';
 
 // Shown on an incident that is linked to the change that caused it: the accountability moment.
-// "PAY-40 was checked before release. Maya accepted 'Runbook out of date': 'walked through it'."
+// "TIX-40 was checked before release. Maya accepted 'Runbook out of date': 'walked through it'."
 
 const VERDICT_WORD = { blocked: 'Blocked', care: 'Ship with care', ready: 'Ready' };
 
@@ -52,7 +52,7 @@ const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 
 /**
  * M13: risks accepted on changes in this incident's area that shipped in the 30 days before it.
- * "Maya accepted 'Area broke before' on PAY-41, released 4 days before this incident."
+ * "Maya accepted 'Area broke before' on TIX-41, released 4 days before this incident."
  */
 export function RiskBefore({ items }) {
   if (!items?.length) return null;

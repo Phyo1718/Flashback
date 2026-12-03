@@ -11,7 +11,6 @@ const CELLS = {
   fp: { label: 'Flagged, no incident followed', short: 'False alarm (or prevented)' },
   tn: { label: 'Not flagged, no incident', short: 'Quiet' },
 };
-const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 
 function ShipList({ rows, IssueLink }) {
   if (!rows.length) return <p className="muted small">None.</p>;
@@ -142,39 +141,9 @@ function Checks({ checks, IssueLink }) {
   );
 }
 
-function Outcomes({ outcomes, outcomeDays, IssueLink }) {
-  if (!outcomes?.length) return <p className="muted small">No risk was accepted on these changes.</p>;
-  return (
-    <ul className="radar-list">
-      {outcomes.map((o) => (
-        <li key={`${o.changeKey}-${o.ack.findingId}-${o.ack.at}`} className={`replay ${o.followedBy.some((i) => i.causedByThisChange) ? 'outcome-bit' : o.followedBy.length ? 'outcome-near' : ''}`}>
-          <span className="small">
-            <strong>{o.ack.byName}</strong> accepted “{o.ack.title}” on <IssueLink k={o.changeKey} /> {o.summary}
-            {o.ack.via ? <span className="muted"> (via {o.ack.via})</span> : null}
-          </span>
-          {o.ack.reason && <span className="small">“{o.ack.reason}”</span>}
-          <span className="small">
-            Shipped {fmtDate(o.releasedAt)} →{' '}
-            {o.followedBy.length ? (
-              o.followedBy.map((i, n) => (
-                <React.Fragment key={i.key}>
-                  {n > 0 && '; '}
-                  <IssueLink k={i.key} /> {days(i.daysAfter)} later{' '}
-                  <span className={i.causedByThisChange ? 'chip chip-bit' : 'chip'}>{i.causedByThisChange ? 'caused by this change' : 'same area'}</span>
-                </React.Fragment>
-              ))
-            ) : (
-              <span className="muted">no incident in {o.area ?? 'the area'} within {days(outcomeDays)}</span>
-            )}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 export function Scorecard({ evaluation, IssueLink, hindsight = null }) {
-  const { matrix, recall, precision, checks, summary, text, outcomes, outcomeDays = 30 } = evaluation;
+  const { matrix, recall, precision, checks, summary, text, outcomes } = evaluation;
   if (!summary.ships) return null;
   return (
     <section className="scorecard" aria-labelledby="score-title">
@@ -186,30 +155,28 @@ export function Scorecard({ evaluation, IssueLink, hindsight = null }) {
         <div className="score-tile">
           <span className="hindsight-num">{recall.total ? `${recall.caught}/${recall.total}` : 'n/a'}</span>
           <span className="small">
-            <strong>Recall{recall.pct != null ? ` ${recall.pct}%` : ''}</strong>
-            <span className="muted block">incidents whose cause shipped flagged by any check, hygiene included</span>
+            <strong>Warned before {recall.caught} of {recall.total} incidents</strong>
+            <span className="muted block">their cause shipped flagged by any check, hygiene included{recall.pct != null ? ` · recall ${recall.pct}%` : ''}</span>
           </span>
         </div>
         <div className="score-tile">
           <span className="hindsight-num">{precision.flagged ? `${precision.causedIncident}/${precision.flagged}` : 'n/a'}</span>
           <span className="small">
-            <strong>Precision{precision.pct != null ? ` ${precision.pct}%` : ''}</strong>
-            <span className="muted block">flagged releases that went on to cause an incident</span>
+            <strong>{precision.causedIncident} of {precision.flagged} flags were followed by an incident</strong>
+            <span className="muted block">flagged releases that went on to cause one{precision.pct != null ? ` · precision ${precision.pct}%` : ''}</span>
           </span>
         </div>
       </div>
       {hindsight && recall.total > 0 && hindsight.caught !== recall.caught && (
         <p className="muted small">
-          Why not {hindsight.caught}/{hindsight.total} like above? Replay counts only what past incidents taught; recall also counts hygiene checks like a missing rollback plan.
+          Why not {hindsight.caught}/{hindsight.total} like on the Flashback tab? Replay counts only what past incidents taught; recall also counts hygiene checks like a missing rollback plan.
         </p>
       )}
       <p className="muted small">Select a cell to see the changes. A flag with no incident may mean the team was careful.</p>
       <Matrix matrix={matrix} IssueLink={IssueLink} />
       <h4 className="section-title">Which checks earned their keep</h4>
       <Checks checks={checks} IssueLink={IssueLink} />
-      <h4 className="section-title">Accepted risks and what happened next</h4>
-      <p className="muted small">Incidents in the same area within {days(outcomeDays)} of release. Only a “caused by” link proves cause.</p>
-      <Outcomes outcomes={outcomes} outcomeDays={outcomeDays} IssueLink={IssueLink} />
+      <p className="muted small">What happened after each accepted risk: see the risk receipts on the Ledger tab ({outcomes?.length ?? 0} on these changes).</p>
     </section>
   );
 }

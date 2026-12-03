@@ -53,7 +53,8 @@ export function acceptedOutcomes(changes = []) {
       daysAfter: daysBetween(c.releasedAt, i.occurredAt),
       causedByThisChange: (i.causedBy ?? []).includes(c.key),
     }));
-    for (const a of trustedAcks(c.ackEntries)) {
+    // only risks accepted before the release have an outcome; accepting after it shipped judged nothing
+    for (const a of trustedAcks(c.ackEntries).filter((x) => !x.at || x.at <= c.releasedAt)) {
       rows.push({ changeKey: c.key, summary: c.summary ?? null, area: c.area ?? null, releasedAt: c.releasedAt, ack: ackOut(a), followedBy: after });
     }
   }

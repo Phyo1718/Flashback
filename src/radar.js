@@ -42,7 +42,7 @@ export async function radarLedger(projectKey) {
   const perIssue = issues.map((i) => ({ issue: i, entries: verifiedLedger(i.key, i.properties?.[LEDGER_PROP]).entries }));
   const outcomes = await ledgerOutcomes(perIssue).catch((e) => (console.warn('ledger outcomes failed', e.message), new Map()));
   const entries = perIssue
-    .flatMap(({ entries: es }) => es)
+    .flatMap(({ issue, entries: es }) => es.map((e) => ({ ...e, issueSummary: issue.fields?.summary ?? null })))
     .map((e) => (e.kind === 'ack' && outcomes.has(outcomeKey(e)) ? { ...e, outcome: outcomes.get(outcomeKey(e)) } : e))
     .sort((a, b) => (a.at < b.at ? 1 : -1));
   return ledgerForProject(entries, projectKey).slice(0, 200);

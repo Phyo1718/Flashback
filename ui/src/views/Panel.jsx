@@ -17,6 +17,7 @@ export default function Panel({ context }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null); // finding id or 'release'
   const [notice, setNotice] = useState(null);
+  const [confirmRelease, setConfirmRelease] = useState(false);
   const [showMap, setShowMap] = useState(true);
   // Map ↔ findings link: a selected/hovered node highlights its findings; a hovered finding lights its nodes.
   const [filter, setFilter] = useState('all');
@@ -52,7 +53,8 @@ export default function Panel({ context }) {
     try {
       await fn();
     } catch (e) {
-      setNotice({ tone: 'error', text: e.message });
+      // Plain words first, a way to retry, the raw message only on request.
+      setNotice({ tone: 'error', text: "Couldn't save that. Jira may be slow or briefly unavailable.", detail: e.message, retry: () => act(id, fn) });
     } finally {
       setBusy(null);
     }
@@ -67,17 +69,29 @@ export default function Panel({ context }) {
       setNotice({ tone: 'success', text: `${fixed}. Recorded in the risk ledger.` });
       if (f.fix.type === 'create-subtask' || f.fix.type === 'link-issues') refreshIssueView();
     });
-  const onAck = (f, reason) => act(f.id, async () => setResult(await call('acknowledgeFinding', { findingId: f.id, reason })));
+  const onAck = (f, reason) =>
+    act(f.id, async () => {
+      setResult(await call('acknowledgeFinding', { findingId: f.id, reason }));
+      setNotice({ tone: 'success', text: `Risk accepted: “${f.title}”. Recorded in the signed ledger with your name and reason.` });
+    });
   const onRelease = () =>
     act('release', async () => {
       const r = await call('markReleased');
       setResult(r.result);
-      setNotice(r.released ? { tone: 'success', text: `Moved to ${r.status}. Recorded in the risk ledger.` } : { tone: 'error', text: r.reason });
+      setNotice(r.released ? { tone: 'success', text: `Moved to ${r.status}. Recorded in the risk ledger.` } : { tone: 'error', text: "Couldn't mark it as released.", detail: r.reason });
       // Jira's own status pill doesn't know we transitioned the issue; ask the issue view to reload.
       if (r.released) refreshIssueView();
     });
 
-  if (error) return <div className="pc"><div className="notice error">Flashback couldn't check this change: {error} <button className="link" onClick={load}>Retry</button></div></div>;
+  if (error)
+    return (
+      <div className="pc">
+        <div className="notice error" role="alert">
+          Flashback couldn't check this change. Jira may be slow or briefly unavailable. <button className="link" onClick={load}>Try again</button>
+          <details className="small error-detail"><summary>Details</summary>{error}</details>
+        </div>
+      </div>
+    );
   if (!result) return <Skeleton />;
   // Same findings, explained in conversation by the Flashback Rovo agent (rules decide, AI explains).
   const onAsk = (prompt) =>
@@ -90,7 +104,7 @@ export default function Panel({ context }) {
     };
     return (
       <div className="pc">
-        {notice && <div className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</div>}
+        {notice && <Notice n={notice} />}
         {result.lessons && <LessonsWriter key={result.lessons.page?.id ?? 'new'} incidentKey={result.issueKey} lessons={result.lessons} rovoOn={rovoOn} onAsk={onAsk} onSaved={onLessonsSaved} />}
         <RiskBefore items={result.riskBefore} />
         {result.history?.length ? (
@@ -181,7 +195,7 @@ export default function Panel({ context }) {
         />
       )}
 
-      {notice && <div className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</div>}
+      {notice && <Notice n={notice} />}
 
       <IntegrityBanner integrity={result.integrity} />
 
@@ -237,9 +251,17 @@ export default function Panel({ context }) {
           <span className="muted small">This change is already {result.issue.status}.</span>
         ) : (
           <>
-            <button className="btn btn-primary" onClick={onRelease} disabled={!!busy || result.verdict === 'blocked'}>
-              {busy === 'release' ? 'Releasing…' : 'Mark as released'}
-            </button>
+            {confirmRelease ? (
+              <span className="release-confirm" role="group" aria-label="Confirm release">
+                <span className="small">Move {result.issue.key} to Done and record the verdict in the ledger?</span>
+                <button className="btn btn-primary" onClick={() => { setConfirmRelease(false); onRelease(); }}>Release</button>
+                <button className="btn btn-subtle" onClick={() => setConfirmRelease(false)}>Cancel</button>
+              </span>
+            ) : (
+              <button className="btn btn-primary" onClick={() => setConfirmRelease(true)} disabled={!!busy || result.verdict === 'blocked'}>
+                {busy === 'release' ? 'Releasing…' : 'Mark as released…'}
+              </button>
+            )}
             {result.verdict === 'blocked' && <span className="small st-text-must">Fix or resolve the must-fix items first.</span>}
           </>
         )}
@@ -295,6 +317,16 @@ function NoArea({ onSeeded }) {
           <SeedRunner onDone={(s) => s.heroKey && router.navigate(`/browse/${s.heroKey}`)} />
         </details>
       </div>
+    </div>
+  );
+}
+
+function Notice({ n }) {
+  return (
+    <div className={`notice ${n.tone}`} role={n.tone === 'error' ? 'alert' : 'status'}>
+      {n.text}
+      {n.retry && <> <button className="link" onClick={n.retry}>Try again</button></>}
+      {n.detail && <details className="small error-detail"><summary>Details</summary>{n.detail}</details>}
     </div>
   );
 }
