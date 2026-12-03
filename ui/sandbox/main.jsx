@@ -7,15 +7,41 @@ import '../src/styles.css';
 import './sandbox.css';
 
 // Judge sandbox shell: a minimal Jira-like frame around the app's real components (issue panel, Release Radar).
-// Routes live in the hash (#/browse/TIX-40, #/radar) so links can be shared and the back button works.
+// Routes live in the hash (#/browse/TIX-61, #/radar) so links can be shared and the back button works.
 
 const REPO = 'https://github.com/Phyo1718/Flashback';
+// shaped like a Forge localId so the panel's "Release Radar" link resolves (session.go maps it to #/radar)
+const SANDBOX_LOCAL_ID = 'ari:cloud:ecosystem::extension/00000000-0000-0000-0000-000000000000/00000000-0000-0000-0000-000000000000/static/sandbox';
+
+const STEPS = [
+  {
+    href: '#/browse/TIX-61',
+    label: 'The change',
+    sub: 'TIX-61',
+    is: (r) => r.view === 'issue' && r.key === 'TIX-61',
+    todo: 'TIX-61 wants to shorten the seat hold before Friday’s stadium on-sale. Flashback blocks it. Read why in the panel, then click “Add Robin Ito (demo) as reviewer” and watch the verdict change.',
+  },
+  {
+    href: '#/radar',
+    label: 'Release Radar',
+    sub: 'replay the history',
+    is: (r) => r.view === 'radar',
+    todo: 'Press Play. Each tick is a release; a ring means Flashback would have flagged it, and a blue arc means the warning came before the incident. Drag the handle to any day to see what was known then.',
+  },
+  {
+    href: '#/browse/INC-21',
+    label: 'Write a lesson',
+    sub: 'INC-21',
+    is: (r) => r.view === 'issue' && r.key === 'INC-21',
+    todo: 'INC-21 was resolved last week, but nobody wrote down what it taught. Write a lesson in the panel and save it, then go back to TIX-61: it now quotes your lesson.',
+  },
+];
 
 function parse(hash) {
   const m = hash.match(/^#\/browse\/([A-Z][A-Z0-9]*-\d+)$/);
   if (m && session.has(m[1])) return { view: 'issue', key: m[1] };
   if (hash === '#/radar') return { view: 'radar' };
-  return { view: 'issue', key: 'TIX-40' };
+  return { view: 'issue', key: 'TIX-61' };
 }
 
 function useRoute() {
@@ -28,7 +54,7 @@ function useRoute() {
   return route;
 }
 
-function Issue({ k }) {
+function Issue({ k, route }) {
   const i = session.issue(k);
   session.setIssue(k);
   const incident = i.labels.includes('incident');
@@ -36,6 +62,7 @@ function Issue({ k }) {
   return (
     <div className="sb-issue">
       <article className="sb-issue-main">
+        <StepCard route={route} />
         <p className="sb-crumb small">
           {incident ? 'Stagedoor Incidents' : 'Stagedoor Ticketing'} <span aria-hidden="true">/</span> {k}
         </p>
@@ -63,25 +90,54 @@ function Issue({ k }) {
       </article>
       <aside className="sb-panel" aria-label="Flashback issue panel">
         <p className="sb-panel-title">Flashback</p>
-        <Panel key={k} context={{ extension: { type: 'jira:issuePanel', issue: { key: k } } }} />
+        <Panel key={k} context={{ localId: SANDBOX_LOCAL_ID, extension: { type: 'jira:issuePanel', issue: { key: k } } }} />
       </aside>
     </div>
   );
 }
 
-function Guide({ route }) {
+function StepCard({ route }) {
+  const i = STEPS.findIndex((st) => st.is(route));
+  if (i < 0) {
+    return (
+      <div className="sb-step">
+        <p className="sb-step-k small">Exploring</p>
+        <p className="sb-step-todo">Every issue key is a link. When you are done looking around, pick up the tour again.</p>
+        <a className="btn btn-primary sb-next" href={STEPS[0].href}>Back to step 1: {STEPS[0].sub} →</a>
+      </div>
+    );
+  }
+  const next = STEPS[i + 1];
   return (
-    <ol className="sb-guide small">
-      <li className={route.view === 'issue' && route.key === 'TIX-40' ? 'here' : ''}>
-        <a href="#/browse/TIX-40">TIX-40</a> wants to shorten the seat hold before a stadium on-sale. See why it is blocked, then add the owner as reviewer with one click.
-      </li>
-      <li className={route.view === 'radar' ? 'here' : ''}>
-        Open the <a href="#/radar">Release Radar</a> and press Play: the incident history replays, and the warnings light up before the incidents.
-      </li>
-      <li>
-        Open <a href="#/browse/INC-14">INC-14</a> (no lessons yet), write one, and watch TIX-40 quote it.
-      </li>
-    </ol>
+    <div className="sb-step">
+      <p className="sb-step-k small">Step {i + 1} of {STEPS.length} · {STEPS[i].label}</p>
+      <p className="sb-step-todo">{STEPS[i].todo}</p>
+      {next ? (
+        <a className="btn btn-primary sb-next" href={next.href}>Next: {next.label} →</a>
+      ) : (
+        <a className="btn btn-primary sb-next" href={STEPS[0].href}>Back to TIX-61 to see your lesson →</a>
+      )}
+    </div>
+  );
+}
+
+function Steps({ route }) {
+  return (
+    <nav className="sb-steps" aria-label="Sandbox tour">
+      <ol>
+        {STEPS.map((st, n) => (
+          <li key={st.href}>
+            <a href={st.href} aria-current={st.is(route) ? 'step' : undefined}>
+              <span className="sb-step-n" aria-hidden="true">{n + 1}</span>
+              <span>
+                <strong>{st.label}</strong>
+                <span className="sb-step-sub">{st.sub}</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
   );
 }
 
@@ -96,17 +152,9 @@ function Shell() {
   return (
     <>
       <header className="sb-top">
-        <a className="sb-brand" href="#/browse/TIX-40">
+        <a className="sb-brand" href="#/browse/TIX-61">
           Flashback <span className="sb-chip">Sandbox</span>
         </a>
-        <nav className="sb-nav" aria-label="Sandbox pages">
-          <a href="#/browse/TIX-40" aria-current={route.view === 'issue' ? 'page' : undefined}>
-            {route.view === 'issue' ? route.key : 'TIX-40'}
-          </a>
-          <a href="#/radar" aria-current={route.view === 'radar' ? 'page' : undefined}>
-            Release Radar
-          </a>
-        </nav>
         <button className="btn btn-subtle sb-reset" onClick={() => session.reset()}>
           Reset
         </button>
@@ -116,14 +164,15 @@ function Shell() {
         app’s own engine and screens run in your browser; nothing is sent anywhere. <a href={REPO}>Source on GitHub</a>.
       </div>
       <main className="sb-main" key={gen}>
-        <Guide route={route} />
+        <Steps route={route} />
         {route.view === 'radar' ? (
           <section aria-label="Release Radar" className="sb-radar">
+            <StepCard route={route} />
             <h1 className="sb-h1">Release Radar</h1>
             <Radar context={{ extension: { type: 'jira:projectPage', project: { key: 'TIX' } } }} />
           </section>
         ) : (
-          <Issue key={route.key} k={route.key} />
+          <Issue key={route.key} k={route.key} route={route} />
         )}
       </main>
     </>

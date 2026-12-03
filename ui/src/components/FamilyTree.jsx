@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { familyTree } from '../../../src/engine/flashback.js';
 import { fmtDate } from '../format.js';
 
@@ -22,15 +22,15 @@ const trunc = (s = '', n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…`
 /** Draw lesson-flagged, open and chain-continuing learners; fold the rest ("area broke" only) into one "+N" node. */
 function visible(f) {
   const keep = f.learners.filter((l) => l.via === 'lesson' || l.open || l.continuesTo);
-  const rest = f.learners.length - keep.length;
-  return { shown: keep, more: rest };
+  const hidden = f.learners.filter((l) => !keep.includes(l));
+  return { shown: keep, more: hidden.length, hidden };
 }
 
 function layout(families) {
   let y = TOP;
   return families.map((f0) => {
-    const { shown, more } = visible(f0);
-    const f = { ...f0, learners: shown, more };
+    const { shown, more, hidden } = visible(f0);
+    const f = { ...f0, learners: shown, more, hidden };
     const n = Math.max(1, shown.length + (more ? 1 : 0));
     const h = n * NODE_H + (n - 1) * GAP_Y;
     const row = { f, y, h, mid: y + h / 2, learnerY: [...shown, ...(more ? [null] : [])].map((_, i) => y + i * (NODE_H + GAP_Y)) };
@@ -57,7 +57,7 @@ function Node({ x, y, w = NODE_W, kind, title, sub, label, active, dim, onSelect
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onSelect();
+          onSelect(e);
         }
       }}
     >
@@ -66,6 +66,102 @@ function Node({ x, y, w = NODE_W, kind, title, sub, label, active, dim, onSelect
       <text x="10" y="16" className="ft-key">{title}</text>
       <text x="10" y="31" className="ft-sub">{sub}</text>
     </g>
+  );
+}
+
+const POP_KIND = { cause: 'Change that caused it', incident: 'Incident', lesson: 'What the team learned', ghost: 'No lesson written', learner: 'Flagged later', more: 'Also flagged' };
+
+/** Small card next to the clicked box: what it is, in full, and a way to open it. */
+function Popover({ pop, height, onOpen, onClose }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    (ref.current?.querySelector('.ft-pop-open') ?? ref.current?.querySelector('.pop-close'))?.focus();
+    const key = (e) => e.key === 'Escape' && onClose(true);
+    const away = (e) => !ref.current?.contains(e.target) && !e.target.closest?.('.ft-node') && onClose(false);
+    document.addEventListener('keydown', key);
+    document.addEventListener('mousedown', away);
+    return () => {
+      document.removeEventListener('keydown', key);
+      document.removeEventListener('mousedown', away);
+    };
+  }, [pop, onClose]);
+  const { kind, f, item } = pop;
+  const below = pop.y + NODE_H + 160 < height || pop.y < 120;
+  const left = ((pop.x + pop.w / 2) / W) * 100;
+  const tx = pop.x >= COL.learner ? '-80%' : pop.x <= COL.cause ? '-20%' : '-50%';
+  const style = below
+    ? { left: `${left}%`, top: `${((pop.y + NODE_H) / height) * 100}%`, transform: `translate(${tx}, 8px)` }
+    : { left: `${left}%`, top: `${(pop.y / height) * 100}%`, transform: `translate(${tx}, calc(-100% - 8px))` };
+  const view = (key, label = `View ${key}`) => (
+    <button className="btn btn-primary ft-pop-open" onClick={() => onOpen(key)}>
+      {label} →
+    </button>
+  );
+  let body;
+  if (kind === 'cause') {
+    body = (
+      <>
+        <div className="pop-title">{item.key} {item.summary}</div>
+        <p className="small muted">Shipped {fmtDate(item.at)}. {item.flagged ? 'Flashback would have flagged it that day.' : 'Flashback would not have flagged it: nothing earlier pointed at it.'} Then caused {f.incident.key}.</p>
+        {view(item.key)}
+      </>
+    );
+  } else if (kind === 'incident') {
+    body = (
+      <>
+        <div className="pop-title">{item.key} {item.summary}</div>
+        <p className="small muted">{fmtDate(item.at)}. {f.cause ? (item.caught ? `Warned before: ${f.cause.key} was flagged when it shipped.` : `Missed: nothing warned before ${f.cause.key} shipped.`) : 'No change in this project is linked as its cause.'}</p>
+        {view(item.key)}
+      </>
+    );
+  } else if (kind === 'lesson') {
+    body = (
+      <>
+        <blockquote className="ft-pop-quote">“{f.lesson.text}”</blockquote>
+        <p className="small muted">Written after {f.incident.key}. Flashback quotes it on every later change in this area.</p>
+        {view(f.incident.key, `View ${f.incident.key} and its lessons`)}
+      </>
+    );
+  } else if (kind === 'ghost') {
+    body = (
+      <>
+        <p className="small">Nobody wrote down what {f.incident.key} taught, so later changes only learn that the area broke, not what to do differently.</p>
+        {view(f.incident.key, `Write them on ${f.incident.key}`)}
+      </>
+    );
+  } else if (kind === 'learner') {
+    body = (
+      <>
+        <div className="pop-title">{item.key} {item.summary}</div>
+        <p className="small muted">
+          {item.open ? `Open now: ${VERDICT[item.verdict] ?? 'not checked'}.` : `Shipped ${fmtDate(item.at)}.`} Flagged {item.via === 'lesson' ? `by the lesson from ${f.incident.key}` : `because ${f.incident.key} broke the area`}.
+          {item.continuesTo ? ` Later caused ${item.continuesTo}.` : ''}
+        </p>
+        {view(item.key)}
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <p className="small muted">Flagged because {f.incident.key} broke the area; no lesson to quote.</p>
+        <ul className="ft-pop-list">
+          {f.hidden.map((l) => (
+            <li key={l.key}>
+              <button className="link small" onClick={() => onOpen(l.key)}>{l.key}</button> <span className="small">{l.summary}</span>
+            </li>
+          ))}
+        </ul>
+      </>
+    );
+  }
+  return (
+    <div ref={ref} className="popover ft-pop" style={style} role="dialog" aria-label={`${POP_KIND[kind]}${item?.key ? ` ${item.key}` : ''}`}>
+      <div className="pop-head">
+        <span className="pop-kind">{POP_KIND[kind]}</span>
+        <button className="pop-close" onClick={() => onClose(true)} aria-label="Close">×</button>
+      </div>
+      {body}
+    </div>
   );
 }
 
@@ -115,11 +211,17 @@ function Detail({ f, IssueLink }) {
   );
 }
 
-export function FamilyTree({ timeline, openChanges = [], openPending = false, IssueLink }) {
+export function FamilyTree({ timeline, openChanges = [], openPending = false, IssueLink, onOpen = () => {} }) {
   const tree = useMemo(() => familyTree(timeline, openChanges), [timeline, openChanges]);
   const rows = useMemo(() => layout(tree.families), [tree]);
   // nothing is dimmed until someone picks a family (open changes load separately, so a default pick would jump)
   const [selected, setSel] = useState(null);
+  const [pop, setPop] = useState(null);
+  const lastNode = useRef(null);
+  const closePop = React.useCallback((refocus) => {
+    setPop(null);
+    if (refocus) lastNode.current?.focus();
+  }, []);
   if (!tree.families.length) return <p className="muted">No incident is linked to a change here or has flagged a later one yet, so there is no family to draw.</p>;
 
   const rowOf = new Map(rows.map((r) => [r.f.incident.key, r]));
@@ -168,7 +270,12 @@ export function FamilyTree({ timeline, openChanges = [], openPending = false, Is
             const hasLesson = !!f.lesson;
             const anyLearner = f.learners.length + f.more > 0;
             const fromX = COL.lesson + LESSON_W;
-            const pick = () => setSel(selected === f.incident.key ? null : f.incident.key);
+            const pick = (kind, x, y, w = NODE_W, item = null) => (e) => {
+              lastNode.current = e?.currentTarget ?? null;
+              const same = pop && pop.kind === kind && pop.f.incident.key === f.incident.key && pop.item?.key === item?.key;
+              setSel(same ? null : f.incident.key);
+              setPop(same ? null : { kind, f, item, x, y, w });
+            };
             return (
               <g key={f.incident.key} className={`ft-row${on ? ' active' : ''}`}>
                 {f.cause && <path className={`ft-edge ft-edge-cause${dim ? ' dim' : ''}`} d={curve(COL.cause + NODE_W, r.mid, COL.incident, r.mid)} markerEnd="url(#ft-arrow)" />}
@@ -183,15 +290,15 @@ export function FamilyTree({ timeline, openChanges = [], openPending = false, Is
                 ))}
                 {f.more > 0 && <path className={`ft-edge ft-edge-flag ft-edge-area${dim ? ' dim' : ''}`} d={curve(fromX, r.mid, COL.learner, r.learnerY[f.learners.length] + NODE_H / 2)} markerEnd="url(#ft-arrow)" />}
                 {f.cause ? (
-                  <Node x={COL.cause} y={top} kind="cause" title={f.cause.key} sub={trunc(f.cause.summary, 26)} label={`${f.cause.key} ${f.cause.summary}, caused ${f.incident.key}`} active={on} dim={dim} onSelect={pick} />
+                  <Node x={COL.cause} y={top} kind="cause" title={f.cause.key} sub={trunc(f.cause.summary, 26)} label={`${f.cause.key} ${f.cause.summary}, caused ${f.incident.key}`} active={on} dim={dim} onSelect={pick('cause', COL.cause, top, NODE_W, f.cause)} />
                 ) : (
                   <text x={COL.cause + 10} y={r.mid + 4} className={`ft-none${dim ? ' dim' : ''}`}>No linked cause</text>
                 )}
-                <Node x={COL.incident} y={top} kind="incident" title={f.incident.key} sub={trunc(f.incident.summary, 26)} label={`Incident ${f.incident.key} ${f.incident.summary}`} active={on} dim={dim} onSelect={pick} />
+                <Node x={COL.incident} y={top} kind="incident" title={f.incident.key} sub={trunc(f.incident.summary, 26)} label={`Incident ${f.incident.key} ${f.incident.summary}`} active={on} dim={dim} onSelect={pick('incident', COL.incident, top, NODE_W, f.incident)} />
                 {hasLesson ? (
-                  <Node x={COL.lesson} y={top} w={LESSON_W} kind="lesson" title="Lesson" sub={`“${trunc(f.lesson.text, 28)}”`} label={`Lesson from ${f.incident.key}: ${f.lesson.text}`} active={on} dim={dim} onSelect={pick} />
+                  <Node x={COL.lesson} y={top} w={LESSON_W} kind="lesson" title="Lesson" sub={`“${trunc(f.lesson.text, 28)}”`} label={`Lesson from ${f.incident.key}: ${f.lesson.text}`} active={on} dim={dim} onSelect={pick('lesson', COL.lesson, top, LESSON_W)} />
                 ) : anyLearner ? (
-                  <Node x={COL.lesson} y={top} w={LESSON_W} kind="lesson ghost" title="No lesson written" sub="area broke, so flagged" label={`${f.incident.key}: no lesson written; later changes were flagged because the area broke`} active={on} dim={dim} onSelect={pick} />
+                  <Node x={COL.lesson} y={top} w={LESSON_W} kind="lesson ghost" title="No lesson written" sub="area broke, so flagged" label={`${f.incident.key}: no lesson written; later changes were flagged because the area broke`} active={on} dim={dim} onSelect={pick('ghost', COL.lesson, top, LESSON_W)} />
                 ) : (
                   <text x={COL.lesson + 10} y={r.mid + 4} className={`ft-none${dim ? ' dim' : ''}`}>No lesson written yet</text>
                 )}
@@ -205,7 +312,7 @@ export function FamilyTree({ timeline, openChanges = [], openPending = false, Is
                     label={`${f.more} more changes flagged because the area broke after ${f.incident.key}`}
                     active={on}
                     dim={dim}
-                    onSelect={pick}
+                    onSelect={pick('more', COL.learner, r.learnerY[f.learners.length])}
                   />
                 )}
                 {f.learners.map((l, i) => (
@@ -219,7 +326,7 @@ export function FamilyTree({ timeline, openChanges = [], openPending = false, Is
                     label={`${l.key} ${l.summary}, flagged because of ${f.incident.key}${l.open ? ', still open' : ''}`}
                     active={on}
                     dim={dim}
-                    onSelect={pick}
+                    onSelect={pick('learner', COL.learner, r.learnerY[i], NODE_W, l)}
                   />
                 ))}
               </g>
@@ -240,6 +347,7 @@ export function FamilyTree({ timeline, openChanges = [], openPending = false, Is
             );
           })}
         </svg>
+        {pop && <Popover pop={pop} height={height} onOpen={onOpen} onClose={closePop} />}
       </div>
       <ul className="ft-cards">
         {tree.families.map((f) => (

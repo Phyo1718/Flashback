@@ -61,7 +61,7 @@ how many incidents Flashback would have warned about so far.
 loop**, every open change sorted by risk, the project's ledger, and **Accuracy**. The **Learning loop** is an incident
 family tree: for each incident, the change that caused it, the lesson the team wrote, and the later changes that lesson
 flagged (shipped or still open); when a flagged change later caused an incident itself, an arc carries the chain into
-that incident's row. On demo data it shows 4 full loops, ending at the open hero change TIX-40. **Accuracy** adds a
+that incident's row. On demo data it shows 4 full loops, ending at the open hero change TIX-61. **Accuracy** adds a
 **what-if** panel: move the "recent incident" window (30 to 365 days) or switch checks off, and recall and precision
 recompute in the browser from the checks each change fired as of its release day (no fetch). The ledger opens with **risk receipts**: every accepted risk as a receipt (who, why,
 when) stamped with how it turned out: _Bit back_ (the change caused an incident within 30 days), _Incident nearby_

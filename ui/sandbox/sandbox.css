@@ -18,17 +18,11 @@ body { background: var(--surface); }
 .sb-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 16px; padding: 10px 24px; background: var(--raised); border-bottom: 1px solid var(--border); }
 .sb-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; color: var(--text); text-decoration: none; }
 .sb-chip { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 6px; border-radius: 4px; background: var(--accent-bg); color: var(--accent); }
-.sb-nav { display: flex; gap: 4px; }
-.sb-nav a { padding: 6px 10px; border-radius: 6px; color: var(--subtle); text-decoration: none; font-weight: 600; }
-.sb-nav a:hover { background: var(--neutral-bg); color: var(--text); }
-.sb-nav a[aria-current=page] { color: var(--link); background: var(--ds-background-information, #e9f2ff); }
-.sb-nav a:focus-visible, .sb-brand:focus-visible, .sb-main a:focus-visible, .sb-note a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sb-steps a:focus-visible, .sb-brand:focus-visible, .sb-main a:focus-visible, .sb-note a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .sb-reset { margin-left: auto; }
 .sb-note { margin: 0; padding: 8px 24px; background: var(--sunken); border-bottom: 1px solid var(--border); color: var(--subtle); }
 .sb-note a, .sb-main a { color: var(--link); }
 .sb-main { max-width: 1240px; margin: 0 auto; padding: 16px 24px 48px; display: flex; flex-direction: column; gap: 16px; }
-.sb-guide { margin: 0; padding: 10px 14px 10px 32px; border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; gap: 4px; color: var(--subtle); }
-.sb-guide li.here { color: var(--text); font-weight: 600; }
 .sb-h1 { margin: 0 0 8px; font-size: 22px; line-height: 28px; font-weight: 650; letter-spacing: -0.01em; }
 .sb-h2 { margin: 18px 0 6px; font-size: 14px; font-weight: 650; }
 .sb-crumb { margin: 0 0 4px; color: var(--subtle); }
@@ -51,7 +45,34 @@ body { background: var(--surface); }
 .sb-radar .tabs { overflow-x: auto; scrollbar-width: none; }
 .sb-radar .tabs .tab { flex: none; }
 @media (max-width: 600px) {
-  .sb-top { padding: 8px 16px; gap: 8px; flex-wrap: wrap; }
+  .sb-top { padding: 8px 16px; gap: 8px; }
   .sb-note { padding: 8px 16px; }
   .sb-main { padding: 12px 16px 40px; }
 }
+
+/* tour: numbered steps (sticky under the top bar) and a "what to do here" card with the next step */
+.sb-top { height: 52px; }
+.sb-steps { position: sticky; top: 52px; z-index: 4; margin: 0 -24px; padding: 8px 24px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.sb-steps ol { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; }
+.sb-steps li { flex: 1 1 0; min-width: 0; }
+.sb-steps a { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); color: var(--text); text-decoration: none; height: 100%; }
+.sb-steps a:hover { background: var(--neutral-bg); }
+.sb-steps a[aria-current=step] { border-color: var(--brand); background: var(--ds-background-information, #e9f2ff); }
+.sb-step-n { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--neutral-bg); color: var(--subtle); }
+.sb-steps a[aria-current=step] .sb-step-n { background: var(--brand); color: var(--ds-text-inverse, #fff); }
+.sb-steps strong { display: block; font-size: 13px; line-height: 18px; }
+.sb-step-sub { display: block; font-size: 12px; line-height: 16px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-step { margin: 0 0 16px; padding: 12px 14px; border-radius: 10px; background: var(--ds-background-information, #e9f2ff); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.sb-step-k { margin: 0; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--link); }
+.sb-step-todo { margin: 0; max-width: 62ch; }
+.sb-next { text-decoration: none; }
+.sb-main a.btn-primary { color: var(--ds-text-inverse, #fff); }
+/* the issue column stays in view while the (long) panel scrolls, instead of leaving an empty column */
+@media (min-width: 861px) { .sb-issue-main { position: sticky; top: 132px; } }
+@media (max-width: 600px) {
+  .sb-steps { margin: 0 -16px; padding: 6px 16px; top: 52px; }
+  .sb-steps a { padding: 6px 8px; gap: 6px; }
+  .sb-step-sub { display: none; }
+  .sb-steps strong { font-size: 12px; }
+}
+.sb-main { overflow-x: clip; } /* nothing visible sticks out; the scrubber handle hit area at the right edge would widen the page on phones */

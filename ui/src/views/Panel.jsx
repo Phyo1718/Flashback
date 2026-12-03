@@ -12,6 +12,16 @@ import { askPrompt, filterCounts, findingStatus, findingsForNode, matchesFilter,
 
 const n = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
+/**
+ * Release Radar is a project page; Jira files app pages under "More". Link to it from the panel so it's one click
+ * from the change. The path comes from this extension's own ids (localId = ari:…:extension/{appId}/{envId}/…).
+ */
+export function radarPath(context, issueKey) {
+  const m = String(context?.localId ?? '').match(/extension\/([0-9a-f-]{36})\/([0-9a-f-]{36})\//);
+  const project = String(issueKey ?? '').split('-')[0];
+  return m && project ? `/jira/software/projects/${project}/apps/${m[1]}/${m[2]}` : null;
+}
+
 export default function Panel({ context }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
@@ -266,6 +276,11 @@ export default function Panel({ context }) {
           </>
         )}
         <span className="muted small foot-note">Every fix and accepted risk is recorded with a name and a reason.</span>
+        {radarPath(context, result.issue.key) && (
+          <button className="link small foot-radar" onClick={() => router.navigate(radarPath(context, result.issue.key))}>
+            Replay this project’s incident history in Release Radar →
+          </button>
+        )}
       </footer>
     </div>
   );

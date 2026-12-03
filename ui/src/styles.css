@@ -584,3 +584,21 @@ button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2
 .ft-lesson.ghost .ft-sub { font-style: normal; fill: var(--subtlest); }
 .ft-learner.more rect { fill: var(--surface); stroke-dasharray: 4 3; }
 .wi-out .score-tile { flex: none; }
+
+/* sandbox feedback: incidents with no causing release are context, not score */
+.fb-inc.nocause path { fill: none; stroke: var(--neutral-hover); stroke-width: 1.5; }
+.fb-inc.past.nocause path { fill: none; stroke: var(--must-bold); }
+.fb-inc.nocause .fb-inc-label { fill: var(--subtle); font-weight: 500; }
+.fb-chart svg.lg-tri, svg.lg-tri { width: 12px; height: 11px; display: inline-block; vertical-align: -1px; cursor: default; }
+.lg-tri path { fill: none; stroke: var(--must-bold); stroke-width: 1.6; }
+.foot-radar { flex-basis: 100%; text-align: left; }
+@media (max-width: 600px) { .fb-head { flex-direction: column; gap: 6px; } }
+
+/* family tree popover: what the box is, in full, and a way to open it */
+.ft-chart { position: relative; }
+.ft-pop { width: 280px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.ft-pop p { margin: 0; }
+.ft-pop-quote { margin: 0; padding-left: 8px; border-left: 2px solid var(--border); font-style: italic; color: var(--subtle); }
+.ft-pop-list { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }
+.ft-pop-open { margin-top: 2px; }
+.ft-pop .pop-head { align-self: stretch; }

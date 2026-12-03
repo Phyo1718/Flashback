@@ -4,6 +4,7 @@ import { areaLabel, gatherContext } from '../data/gather.js';
 import { asOf } from '../engine/context.js';
 import { checkChange } from '../engine/checkChange.js';
 import { getSeed, setSeed, setConfig, getConfig, clearIssueData, clearReplayCache, addAck } from '../store.js';
+import { pickDoneTransition } from './transitions.js';
 import { AREAS, BLOCKER, SPACE, PROJECTS, COMPONENTS, SYNTH_NOTE, CAUSING_CHANGES, INCIDENTS, HISTORY, DEMO_CHANGES, ACCEPTED_RISKS, runbooks, postmortemBody } from './scenario.js';
 import { DEMO_LABEL, DEMO_LABELS, STALE_LABEL } from '../engine/labels.js';
 
@@ -74,7 +75,22 @@ async function transitionTo(issueKey, matcher) {
   if (t) await jira.post(route`/rest/api/3/issue/${issueKey}/transitions`, { transition: { id: t.id } });
   return !!t;
 }
-const toDone = (t) => t.to?.statusCategory?.key === 'done';
+/** Resolve an issue properly (not "Canceled"): up to 3 steps through the workflow, with a resolution when allowed. */
+async function resolveIssue(issueKey) {
+  for (let hop = 0; hop < 3; hop++) {
+    const { transitions } = await jira.get(route`/rest/api/3/issue/${issueKey}/transitions`);
+    const pick = pickDoneTransition(transitions);
+    if (!pick) return false;
+    const body = { transition: { id: pick.transition.id } };
+    if (pick.final) {
+      // "Resolved" queues filter on resolution; not every transition screen accepts the field, so fall back without it
+      await jira.post(route`/rest/api/3/issue/${issueKey}/transitions`, { ...body, fields: { resolution: { name: 'Done' } } }).catch(() => jira.post(route`/rest/api/3/issue/${issueKey}/transitions`, body));
+      return true;
+    }
+    await jira.post(route`/rest/api/3/issue/${issueKey}/transitions`, body);
+  }
+  return false;
+}
 const toInProgress = (t) => t.to?.statusCategory?.key === 'indeterminate';
 
 const mapIncidents = ({ key, jsm }) => ({ incidentsKey: key, jsm });
@@ -233,7 +249,7 @@ const steps = {
 
     const shipped = items.filter((x) => x.releasedDaysAgo != null); // causing changes + history: synthetic release dates for Hindsight and the risk trend
     await eachOnce(state, 'props', shipped, (c) => setProp(state.keys[c.id], { releasedAt: daysAgoIso(c.releasedDaysAgo), note: 'synthetic demo date' }));
-    await eachOnce(state, 'done', items.filter((x) => x.done), (it) => transitionTo(state.keys[it.id], toDone));
+    await eachOnce(state, 'done', items.filter((x) => x.done), (it) => resolveIssue(state.keys[it.id]));
     await eachOnce(state, 'in-progress', [blocker, ...DEMO_CHANGES], (it) => transitionTo(state.keys[it.id], toInProgress));
 
     // The hero change must not already involve the owner (= the seeding user, who auto-watches what they create).
@@ -302,7 +318,7 @@ const steps = {
           outwardIssue: { key },
         }).catch((e) => console.warn('link failed', e.message));
       }
-      await transitionTo(key, toDone).catch((e) => console.warn('resolve failed', key, e.message));
+      await resolveIssue(key).catch((e) => console.warn('resolve failed', key, e.message));
     });
   },
 

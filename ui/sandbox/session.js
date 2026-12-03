@@ -4,7 +4,7 @@ import { createWorld, createResolvers } from './world.js';
 
 let world = createWorld();
 let resolvers = createResolvers(world);
-let issueKey = 'TIX-40';
+let issueKey = 'TIX-61';
 const listeners = new Set();
 
 export const session = {
@@ -30,6 +30,7 @@ export const session = {
 
 /** Turn a Jira path or key into a sandbox route; anything else (Confluence pages, settings) has no sandbox page. */
 export function go(path) {
+  if (/\/apps\//.test(String(path ?? ''))) return void (window.location.hash = '#/radar'); // the Release Radar project page
   const m = String(path ?? '').match(/\/browse\/([A-Z][A-Z0-9]*-\d+)/) ?? String(path ?? '').match(/^([A-Z][A-Z0-9]*-\d+)$/);
   if (m && session.has(m[1])) window.location.hash = `#/browse/${m[1]}`;
 }
