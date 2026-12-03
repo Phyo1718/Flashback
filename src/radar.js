@@ -3,14 +3,13 @@ import { gatherContext, searchJql, jqlQuote, SYNTH, findIncidents } from './data
 import { jira, route } from './data/http.js';
 import { getConfig, getReplayCache, setReplayCache, verifiedLedger } from './store.js';
 import { LEDGER_PROP } from './engine/ledger.js';
-import { replayIncident, summariseReplays } from './engine/replay.js';
+import { replayIncident } from './engine/replay.js';
 import { byRisk, changeRow, ledgerForProject, replayRow } from './engine/radar.js';
-import { asOf } from './engine/context.js';
-import { checkChange, DEFAULT_CONFIG } from './engine/checkChange.js';
-import { buildTrend, lastRelease } from './engine/trend.js';
-import { evaluate, acceptedOutcomes, releaseDateOf, OUTCOME_DAYS, whatIfWindows } from './engine/eval.js';
+import { lastRelease } from './engine/trend.js';
+import { acceptedOutcomes, releaseDateOf } from './engine/eval.js';
 import { NOT_STALE_JQL } from './engine/labels.js';
-import { buildTimeline, snapshotOf, fitResult, learnedFromFindings } from './engine/flashback.js';
+import { fitResult } from './engine/flashback.js';
+import { shipPoint, replayRows, assembleReplay } from './engine/replayModel.js';
 
 // Release Radar (project page): every open change by risk, the project's ledger, and Hindsight replay.
 // All of it goes through the same runCheck/checkChange as the issue panel.
@@ -122,58 +121,14 @@ async function shippedPoints(projectKey, ctxOf) {
   const issues = await searchJql(jql, ['summary', 'resolutiondate'], [SYNTH, LEDGER_PROP], MAX_SHIPS);
   const points = await Promise.all(
     issues.map(async (i) => {
-      const summary = i.fields?.summary ?? null;
       const entries = verifiedLedger(i.key, i.properties?.[LEDGER_PROP]).entries;
-      const recorded = lastRelease(entries);
-      const releasedAt = releaseDateOf({ recordedAt: recorded?.at, synthReleasedAt: i.properties?.[SYNTH]?.releasedAt, resolutiondate: i.fields?.resolutiondate });
+      const releasedAt = releaseDateOf({ recordedAt: lastRelease(entries)?.at, synthReleasedAt: i.properties?.[SYNTH]?.releasedAt, resolutiondate: i.fields?.resolutiondate });
       if (!releasedAt) return null;
       const ctx = await ctxOf(i.key).catch(() => null);
-      if (!ctx && !recorded) return null;
-      const ctxAt = ctx ? asOf(ctx, releasedAt) : null;
-      const past = ctxAt ? checkChange(ctxAt) : null;
-      return {
-        key: i.key,
-        summary,
-        releasedAt,
-        verdict: recorded?.verdict ?? past.verdict,
-        source: recorded ? 'recorded' : 'reconstructed',
-        checks: recorded?.checks ?? past?.findings.map((f) => f.checkId) ?? [],
-        area: ctx?.area?.name ?? null,
-        ackEntries: entries.filter((e) => e.kind === 'ack'),
-        areaIncidents: (ctx?.incidents ?? []).map(({ key, summary: s, occurredAt, causedBy, serious }) => ({ key, summary: s, occurredAt, causedBy: causedBy ?? [], serious: !!serious })),
-        // R2 time scrubber: the as-of map + findings, only where there is something to show (keeps the cache small)
-        snapshot: past?.findings.length ? snapshotOf(ctxAt, past) : null,
-        // R4 family tree: which past incidents this change was flagged because of
-        learnedFrom: past ? learnedFromFindings(past.findings) : [],
-        // R4 what-if: which checks fire as of the release day at each recent-incident window (ids only, small)
-        fired: ctxAt ? whatIfGrid(ctxAt) : null,
-        synthetic: !!i.properties?.[SYNTH],
-      };
+      return shipPoint({ key: i.key, summary: i.fields?.summary ?? null, releasedAt, entries, ctx, synthetic: !!i.properties?.[SYNTH] });
     }),
   );
   return points.filter(Boolean);
-}
-
-/** Everything the scorecard's what-if slider needs to recompute in the browser. */
-function whatIfData(ships, pairs, synthetic, config = {}) {
-  const windowDays = config.windowDays ?? DEFAULT_CONFIG.windowDays;
-  const levels = { ...DEFAULT_CONFIG.levels, ...config.levels };
-  const withGrid = ships.filter((s) => s.fired);
-  return {
-    windows: whatIfWindows(windowDays),
-    defaultWindow: windowDays,
-    levels,
-    synthetic,
-    limit: MAX_SHIPS,
-    ships: withGrid.map(({ key, summary, releasedAt, fired }) => ({ key, summary, releasedAt, fired })),
-    causes: pairs.filter((p) => withGrid.some((s) => s.key === p.changeKey)).map(({ incidentKey, changeKey }) => ({ incidentKey, changeKey })),
-  };
-}
-
-/** Check ids that fire on an as-of context at each what-if window; levels and other settings stay as configured. */
-function whatIfGrid(ctxAt) {
-  const config = { ...DEFAULT_CONFIG, ...ctxAt.config, levels: { ...DEFAULT_CONFIG.levels, ...ctxAt.config?.levels } };
-  return Object.fromEntries(whatIfWindows(config.windowDays).map((w) => [w, [...new Set(checkChange({ ...ctxAt, config: { ...config, windowDays: w } }).findings.map((f) => f.checkId))]]));
 }
 
 /** Hindsight: for each incident caused by a change here, would Flashback have flagged that change when it shipped? */
@@ -189,30 +144,11 @@ export async function radarReplay(projectKey, { refresh = false } = {}) {
     if (!ctxs.has(key)) ctxs.set(key, gatherContext(key, { cache }));
     return ctxs.get(key);
   };
-  const [pairs, ships] = await Promise.all([causedIncidents(projectKey), shippedPoints(projectKey, ctxOf)]);
-  const skipped = [];
-  const rows = await Promise.all(
-    [...new Set(pairs.map((p) => p.changeKey))].map(async (changeKey) => {
-      const [ctx, releasedAt] = await Promise.all([ctxOf(changeKey), releasedAtOf(changeKey)]);
-      return pairs
-        .filter((p) => p.changeKey === changeKey)
-        .map((p) => {
-          const incident = ctx.incidents.find((i) => i.key === p.incidentKey);
-          if (!ctx.area || !incident) return skipped.push({ ...p, reason: 'Incident and change are not in the same area' }) && null;
-          if (!releasedAt) return skipped.push({ ...p, reason: 'Change has no release date' }) && null;
-          return replayRow(replayIncident(ctx, incident, releasedAt));
-        })
-        .filter(Boolean);
-    }),
-  );
-  const replays = rows.flat().sort((a, b) => (a.incident.occurredAt < b.incident.occurredAt ? -1 : 1));
-  const { caught, total } = summariseReplays(replays);
-  const incidents = replays.map((r) => ({ key: r.incident.key, summary: r.incident.summary, occurredAt: r.incident.occurredAt, changeKey: r.change.key }));
-  const trend = buildTrend(ships, incidents, { now: new Date().toISOString() });
-  const synthetic = ships.some((s) => s.synthetic) || pairs.some((p) => p.synthetic);
-  const evaluation = { ...evaluate(ships, pairs, { synthetic, limit: MAX_SHIPS }), outcomes: acceptedOutcomes(ships), outcomeDays: OUTCOME_DAYS, whatIf: whatIfData(ships, pairs, synthetic, await getConfig()) };
-  const timeline = buildTimeline(ships, replays, { now: new Date().toISOString() });
-  const result = fitResult({ at: new Date().toISOString(), caught, total, replays, skipped, trend, evaluation, timeline });
+  const [pairs, ships, config] = await Promise.all([causedIncidents(projectKey), shippedPoints(projectKey, ctxOf), getConfig()]);
+  const changeKeys = [...new Set(pairs.map((p) => p.changeKey))];
+  const gathered = new Map(await Promise.all(changeKeys.map(async (k) => [k, await Promise.all([ctxOf(k), releasedAtOf(k)])])));
+  const { replays, skipped } = replayRows(pairs, (k) => gathered.get(k)?.[0], (k) => gathered.get(k)?.[1]);
+  const result = fitResult(assembleReplay({ pairs, ships, replays, skipped, config, limit: MAX_SHIPS }));
   await setReplayCache(projectKey, result);
   return result;
 }

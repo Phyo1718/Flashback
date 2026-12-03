@@ -120,8 +120,8 @@ button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2
 .fchip[aria-pressed=true] { background: var(--ds-background-selected, #e9f2ff); color: var(--ds-text-selected, #0c66e4); border-color: var(--ds-border-selected, #0c66e4); }
 .fchip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .fcount { font-weight: 700; }
-.map-summary { display: inline-flex; flex-direction: column; gap: 2px; }
-.shapes { display: inline-flex; align-items: center; gap: 4px; color: var(--subtlest); }
+.map-summary { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; }
+.shapes { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; color: var(--subtlest); max-width: 100%; }
 .shapes svg { width: 11px; height: 11px; fill: none; stroke: var(--subtlest); stroke-width: 2; margin-left: 6px; }
 .shapes svg:first-child { margin-left: 0; }
 .fchip .lg { margin-left: 0; }
@@ -501,7 +501,7 @@ button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2
 .node-seal .seal-initials { text-anchor: middle; font-size: 9px; font-weight: 700; fill: var(--accent); stroke: none; }
 .node-seal .seal-check { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .node-seal .node-label { fill: var(--accent); font-weight: 600; }
-.ring-key { margin-left: 6px; color: var(--subtlest); }
+.ring-key { flex-basis: 100%; color: var(--subtlest); }
 .pop-seal { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
 @media (prefers-reduced-motion: reduce) { .wave { animation: none; display: none; } .spoke.lit { animation: none; } }
 

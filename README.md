@@ -9,6 +9,10 @@ accepted that risk?"_
 Built on Atlassian Forge for Codegeist 2026 (Apps for Software Teams). Runs on Atlassian: no egress, no remote
 backend, no external LLM.
 
+**Try it without installing:** [phyo1718.github.io/Flashback](https://phyo1718.github.io/Flashback/). This is the judge
+sandbox: the app's real screens and engine run in your browser on the synthetic Stagedoor demo data. Nothing is sent
+anywhere.
+
 ## Problem
 
 Most outages come from changes to a live system. Reviewers see the code, not the context: this area broke in
@@ -88,6 +92,9 @@ src/engine/     pure rule engine — checkChange(ctx) → verdict + findings (no
 src/data/       gathers context over Jira / JSM / Confluence REST (asUser: viewers only see what they may see)
 src/seed/       step-wise demo seeder (each step fits the 25 s resolver limit, resumable via KVS)
 ui/             Custom UI (React + Vite): issue panel, blast map, admin page
+ui/sandbox/     judge sandbox: the same UI with @forge/bridge swapped for an in-memory world built from the seed
+                scenario; resolvers answer from it with the same engine (src/engine/replayModel.js is shared with
+                the Forge Radar resolver)
 ```
 
 One engine serves every surface. Rules decide; the UI explains.
@@ -105,6 +112,10 @@ forge register                # first time only: creates your own app id
 forge deploy -e development
 forge install                 # pick your site; repeat for Jira and Confluence
 ```
+
+Sandbox only (no Atlassian site needed): `npm --prefix ui run sandbox` (dev server) or `npm --prefix ui run
+build:sandbox` (static files in `ui/sandbox-dist`). `.github/workflows/sandbox.yml` publishes it to GitHub Pages on
+every push to `main`.
 
 Then open **Jira settings → Apps → Flashback → Load demo scenario**. It creates Stagedoor, a fictional concert-ticketing team: a
 ticketing project (TIX), an incidents project with past incidents linked to their causing changes, and a Confluence space with
@@ -126,7 +137,7 @@ ledger entries are cleared, and the Confluence space is reused. Tip for a clean 
   show their outcome (one followed by the incident it caused a day later, one by an unrelated incident in the same area).
 - Full loop verified on the demo site: Blocked → fix → fix → acknowledge → Ready → released, and the follow-up
   incident shows the recorded history.
-- 111 tests (`npm test`): verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
+- 117 tests (`npm test`): verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
   backlink, release gate, map ↔ finding links, post-release wording, reset scope, Radar ordering and ledger scope, AI tool output.
 
 ## Data and privacy

@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "sandbox": "vite --config vite.sandbox.config.js",
+    "build:sandbox": "vite build --config vite.sandbox.config.js"
   },
   "dependencies": {
     "@forge/bridge": "^5.0.0",

@@ -1,0 +1,57 @@
+/* Judge sandbox shell. The app's own styles.css reads Atlassian --ds-* tokens with light fallbacks; outside Jira
+   nobody provides them, so dark mode defines the dark values here. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ds-text: #b6c2cf; --ds-text-subtle: #9fadbc; --ds-text-subtlest: #8c9bab; --ds-text-inverse: #1d2125;
+    --ds-surface: #1d2125; --ds-surface-raised: #22272b; --ds-surface-sunken: #161a1d; --ds-border: #a6c5e229;
+    --ds-text-danger: #fd9891; --ds-background-danger: #42221f; --ds-background-danger-bold: #f87168;
+    --ds-text-warning: #fea362; --ds-background-warning: #533f04; --ds-background-warning-bold: #f5cd47;
+    --ds-text-success: #7ee2b8; --ds-background-success: #164b35; --ds-background-success-bold: #4bce97;
+    --ds-text-discovery: #b8acf6; --ds-background-discovery: #352c63;
+    --ds-background-brand-bold: #579dff; --ds-background-brand-bold-hovered: #85b8ff; --ds-link: #579dff;
+    --ds-background-neutral: #a1bdd914; --ds-background-neutral-hovered: #a6c5e229; --ds-border-focused: #85b8ff;
+    --ds-background-information: #1c2b41;
+    color-scheme: dark;
+  }
+}
+body { background: var(--surface); }
+.sb-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 16px; padding: 10px 24px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.sb-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; color: var(--text); text-decoration: none; }
+.sb-chip { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 6px; border-radius: 4px; background: var(--accent-bg); color: var(--accent); }
+.sb-nav { display: flex; gap: 4px; }
+.sb-nav a { padding: 6px 10px; border-radius: 6px; color: var(--subtle); text-decoration: none; font-weight: 600; }
+.sb-nav a:hover { background: var(--neutral-bg); color: var(--text); }
+.sb-nav a[aria-current=page] { color: var(--link); background: var(--ds-background-information, #e9f2ff); }
+.sb-nav a:focus-visible, .sb-brand:focus-visible, .sb-main a:focus-visible, .sb-note a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sb-reset { margin-left: auto; }
+.sb-note { margin: 0; padding: 8px 24px; background: var(--sunken); border-bottom: 1px solid var(--border); color: var(--subtle); }
+.sb-note a, .sb-main a { color: var(--link); }
+.sb-main { max-width: 1240px; margin: 0 auto; padding: 16px 24px 48px; display: flex; flex-direction: column; gap: 16px; }
+.sb-guide { margin: 0; padding: 10px 14px 10px 32px; border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; gap: 4px; color: var(--subtle); }
+.sb-guide li.here { color: var(--text); font-weight: 600; }
+.sb-h1 { margin: 0 0 8px; font-size: 22px; line-height: 28px; font-weight: 650; letter-spacing: -0.01em; }
+.sb-h2 { margin: 18px 0 6px; font-size: 14px; font-weight: 650; }
+.sb-crumb { margin: 0 0 4px; color: var(--subtle); }
+.sb-issue { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 520px); gap: 24px; align-items: start; }
+.sb-issue-main { min-width: 0; }
+.sb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0; }
+.sb-status { font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; }
+.sb-status.progress { background: var(--ds-background-information, #e9f2ff); color: var(--link); }
+.sb-status.done { background: var(--ok-bg); color: var(--ok); }
+.sb-desc { white-space: pre-line; margin: 0 0 4px; }
+.sb-links { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.sb-panel { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface); }
+.sb-panel-title { margin: 0 0 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--subtlest); }
+.sb-radar { min-width: 0; }
+@media (max-width: 860px) {
+  .sb-issue { grid-template-columns: minmax(0, 1fr); }
+}
+.sb-panel { min-width: 0; }
+/* five Radar tabs don't fit a phone: let the tab row scroll instead of the page */
+.sb-radar .tabs { overflow-x: auto; scrollbar-width: none; }
+.sb-radar .tabs .tab { flex: none; }
+@media (max-width: 600px) {
+  .sb-top { padding: 8px 16px; gap: 8px; flex-wrap: wrap; }
+  .sb-note { padding: 8px 16px; }
+  .sb-main { padding: 12px 16px 40px; }
+}
