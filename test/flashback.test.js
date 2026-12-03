@@ -84,3 +84,44 @@ test('fitResult: drops the oldest snapshots first until the result fits', () => 
   const r = fitResult({ timeline: { events } }, 9000);
   assert.deepEqual(r.timeline.events.map((e) => !!e.snapshot), [false, true, true]);
 });
+
+import { learnedFromFindings, familyTree } from '../src/engine/flashback.js';
+
+test('learnedFromFindings: lessons win over "area broke", one entry per incident', () => {
+  const l = learnedFromFindings([
+    { checkId: 'area-broke-before', evidence: [{ type: 'incident', key: 'INC-2' }, { type: 'incident', key: 'INC-3' }] },
+    { checkId: 'lessons-learned', instance: 'INC-2', quotes: ['Lock by order id.'], evidence: [{ type: 'incident', key: 'INC-2' }] },
+    { checkId: 'no-rollback-plan', evidence: [] },
+  ]);
+  assert.deepEqual(l, [
+    { incidentKey: 'INC-2', via: 'lesson', quote: 'Lock by order id.' },
+    { incidentKey: 'INC-3', via: 'area', quote: null },
+  ]);
+  assert.deepEqual(learnedFromFindings(), []);
+});
+
+test('familyTree: cause → incident → lesson → later changes, chained, with open changes', () => {
+  // TIX-1 caused INC-2; its lesson flagged TIX-4, which then caused INC-5; INC-5's lesson flags open TIX-40
+  const s = ships.map((x) => (x.key === 'TIX-4' ? { ...x, learnedFrom: [{ incidentKey: 'INC-2', via: 'lesson', quote: 'Load-test holds.' }] } : x));
+  const t = buildTimeline(s, replays, { now: d(80) });
+  const tree = familyTree(t, [
+    { key: 'TIX-40', summary: 'hero', verdict: 'blocked', learnedFrom: [{ incidentKey: 'INC-5', via: 'lesson', quote: 'Lock by order id.' }] },
+    { key: 'TIX-41', summary: 'other', verdict: 'ready', learnedFrom: [] },
+  ]);
+  assert.deepEqual(tree.families.map((f) => f.incident.key), ['INC-2', 'INC-5']);
+  const [first, second] = tree.families;
+  assert.equal(first.cause.key, 'TIX-1');
+  assert.equal(first.lesson.text, 'Load-test holds.');
+  assert.deepEqual(first.learners.map((l) => [l.key, l.open, l.continuesTo]), [['TIX-4', false, 'INC-5']]);
+  assert.deepEqual(second.learners.map((l) => [l.key, l.open, l.verdict]), [['TIX-40', true, 'blocked']]);
+  assert.equal(tree.loops, 2);
+  assert.equal(tree.openFlagged, 1);
+});
+
+test('familyTree: a change released before the incident never counts as learning from it; lone incidents drop out', () => {
+  const s = ships.map((x) => (x.key === 'TIX-1' ? { ...x, learnedFrom: [{ incidentKey: 'INC-5', via: 'area', quote: null }] } : x));
+  const tree = familyTree(buildTimeline(s, [], { now: d(80) }), []);
+  assert.equal(tree.families.find((f) => f.incident.key === 'INC-5')?.learners.length ?? 0, 0);
+  assert.equal(familyTree({ events: [] }).families.length, 0);
+  assert.equal(familyTree(null).loops, 0);
+});

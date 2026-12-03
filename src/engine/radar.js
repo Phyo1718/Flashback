@@ -1,4 +1,5 @@
 // Release Radar view logic. Pure (no Forge imports), unit-tested from test/radar.test.js.
+import { learnedFromFindings } from './flashback.js';
 
 const RANK = { blocked: 0, care: 1, ready: 2 };
 
@@ -18,6 +19,7 @@ export function changeRow(r) {
     openCount: open.length,
     acceptedCount: (r.findings ?? []).length - open.length,
     top: top ? { title: top.title, level: top.level } : null,
+    learnedFrom: learnedFromFindings(r.findings),
   };
 }
 

@@ -56,6 +56,7 @@ export function buildTimeline(ships, replays, { now } = {}) {
       source: s.source,
       flagged: isFlagged(s.verdict),
       snapshot: s.snapshot ?? null,
+      learnedFrom: s.learnedFrom ?? [],
       caused: [],
     }));
 
@@ -134,4 +135,65 @@ export function fitResult(result, maxBytes = 200 * 1024) {
   const withSnap = (result.timeline?.events ?? []).filter((e) => e.snapshot);
   while (withSnap.length && size() > maxBytes) withSnap.shift().snapshot = null;
   return result;
+}
+
+/**
+ * Which past incidents a check result drew on (R4 family tree): a lesson the team wrote after it, or just the fact
+ * that the area broke. One entry per incident; a written lesson wins over "area broke".
+ */
+export function learnedFromFindings(findings = []) {
+  const out = new Map();
+  for (const f of findings) {
+    if (f.checkId === 'lessons-learned') {
+      const key = f.instance ?? f.evidence?.find((e) => e.type === 'incident')?.key;
+      const q = (f.quotes ?? [])[0];
+      if (key) out.set(key, { incidentKey: key, via: 'lesson', quote: typeof q === 'string' ? q : (q?.text ?? null) });
+    } else if (f.checkId === 'area-broke-before') {
+      for (const e of f.evidence ?? []) if (e.type === 'incident' && !out.has(e.key)) out.set(e.key, { incidentKey: e.key, via: 'area', quote: null });
+    }
+  }
+  return [...out.values()];
+}
+
+/**
+ * Incident family tree (R4): for every incident, the change that caused it, the lesson it left, and the later
+ * changes Flashback flagged because of it (shipped, or still open). A learner that later caused an incident itself
+ * continues the chain into that incident's family.
+ * @param timeline     buildTimeline() output; ship events carry learnedFrom
+ * @param openChanges  Radar change rows: { key, summary, verdict, learnedFrom }
+ */
+export function familyTree(timeline, openChanges = []) {
+  const events = timeline?.events ?? [];
+  const ships = events.filter((e) => e.type === 'ship');
+  const shipByKey = new Map(ships.map((s) => [s.key, s]));
+  const causedBy = new Map(events.filter((e) => e.type === 'incident' && e.causedBy).map((e) => [e.causedBy, e.key]));
+  const learner = (c, inc, open) => {
+    const l = c.learnedFrom.find((x) => x.incidentKey === inc.key);
+    return { key: c.key, summary: c.summary ?? null, at: open ? null : c.at, open, verdict: c.verdict ?? null, via: l.via, quote: l.quote, continuesTo: causedBy.get(c.key) ?? null };
+  };
+  const families = events
+    .filter((e) => e.type === 'incident')
+    .map((inc) => {
+      const cause = inc.causedBy ? shipByKey.get(inc.causedBy) : null;
+      const learners = [
+        ...ships.filter((s) => s.at > inc.at && s.learnedFrom?.some((x) => x.incidentKey === inc.key)).map((s) => learner(s, inc, false)),
+        ...openChanges.filter((c) => c.learnedFrom?.some((x) => x.incidentKey === inc.key)).map((c) => learner(c, inc, true)),
+      ];
+      const quote = learners.find((l) => l.quote)?.quote ?? null;
+      return {
+        incident: { key: inc.key, summary: inc.summary, at: inc.at, serious: inc.serious, caught: inc.caught },
+        cause: cause ? { key: cause.key, summary: cause.summary, at: cause.at, verdict: cause.verdict, flagged: cause.flagged } : null,
+        lesson: quote ? { text: quote } : null,
+        learners,
+        // a full loop: the incident had a cause, and a lesson written after it flagged a later change
+        loop: !!cause && learners.some((l) => l.via === 'lesson'),
+      };
+    })
+    .filter((f) => f.cause || f.learners.length);
+  return {
+    families,
+    loops: families.filter((f) => f.loop).length,
+    lessonsUsed: families.filter((f) => f.lesson).length,
+    openFlagged: new Set(families.flatMap((f) => f.learners.filter((l) => l.open).map((l) => l.key))).size,
+  };
 }

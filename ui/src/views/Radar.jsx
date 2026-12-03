@@ -6,10 +6,12 @@ import { RiskTrend } from '../components/RiskTrend.jsx';
 import { Scorecard } from '../components/Scorecard.jsx';
 import { Scrubber } from '../components/Scrubber.jsx';
 import { Receipts } from '../components/Receipts.jsx';
+import { FamilyTree } from '../components/FamilyTree.jsx';
 
 // Release Radar (project page): open changes by risk, the project's ledger, and Hindsight replay.
 const TABS = [
   { id: 'hindsight', label: 'Flashback' },
+  { id: 'loop', label: 'Learning loop' },
   { id: 'changes', label: 'Changes by risk' },
   { id: 'ledger', label: 'Ledger' },
   { id: 'accuracy', label: 'Accuracy' },
@@ -246,6 +248,16 @@ function Hindsight({ state, onRerun, openChanges }) {
   );
 }
 
+/** R4: incident family tree from the cached replay timeline plus the open changes (no extra fetch). */
+function LearningLoop({ state, openChanges, openPending, onRetry }) {
+  if (!state.data) return <Status state={state} what="the learning loop" onRetry={onRetry} />;
+  const { timeline } = state.data;
+  if (!timeline?.events?.length) return <p className="muted">Nothing has shipped yet, so there is no history to trace.</p>;
+  return (
+    <FamilyTree timeline={timeline} openChanges={openChanges} openPending={openPending} IssueLink={IssueLink} />
+  );
+}
+
 /** How accurate Flashback is on this project (same cached replay as the Flashback tab). */
 function Accuracy({ state, onRetry }) {
   if (!state.data) return <Status state={state} what="the scorecard" onRetry={onRetry} />;
@@ -294,6 +306,7 @@ export default function Radar() {
       <section role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="radar-panel">
         {tab === 'changes' && <Changes state={changes} onRetry={reloadChanges} />}
         {tab === 'ledger' && <Ledger state={ledger} onRetry={reloadLedger} />}
+        {tab === 'loop' && <LearningLoop state={replay} openChanges={changes.data?.changes ?? []} openPending={!changes.data && !changes.error} onRetry={() => reloadReplay({ refresh: true })} />}
         {tab === 'accuracy' && <Accuracy state={replay} onRetry={() => reloadReplay({ refresh: true })} />}
         {tab === 'hindsight' && <Hindsight state={replay} onRerun={() => reloadReplay({ refresh: true })} openChanges={changes.data?.changes ?? []} />}
       </section>

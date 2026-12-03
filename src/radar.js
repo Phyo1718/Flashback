@@ -6,11 +6,11 @@ import { LEDGER_PROP } from './engine/ledger.js';
 import { replayIncident, summariseReplays } from './engine/replay.js';
 import { byRisk, changeRow, ledgerForProject, replayRow } from './engine/radar.js';
 import { asOf } from './engine/context.js';
-import { checkChange } from './engine/checkChange.js';
+import { checkChange, DEFAULT_CONFIG } from './engine/checkChange.js';
 import { buildTrend, lastRelease } from './engine/trend.js';
-import { evaluate, acceptedOutcomes, releaseDateOf, OUTCOME_DAYS } from './engine/eval.js';
+import { evaluate, acceptedOutcomes, releaseDateOf, OUTCOME_DAYS, whatIfWindows } from './engine/eval.js';
 import { NOT_STALE_JQL } from './engine/labels.js';
-import { buildTimeline, snapshotOf, fitResult } from './engine/flashback.js';
+import { buildTimeline, snapshotOf, fitResult, learnedFromFindings } from './engine/flashback.js';
 
 // Release Radar (project page): every open change by risk, the project's ledger, and Hindsight replay.
 // All of it goes through the same runCheck/checkChange as the issue panel.
@@ -143,6 +143,10 @@ async function shippedPoints(projectKey, ctxOf) {
         areaIncidents: (ctx?.incidents ?? []).map(({ key, summary: s, occurredAt, causedBy, serious }) => ({ key, summary: s, occurredAt, causedBy: causedBy ?? [], serious: !!serious })),
         // R2 time scrubber: the as-of map + findings, only where there is something to show (keeps the cache small)
         snapshot: past?.findings.length ? snapshotOf(ctxAt, past) : null,
+        // R4 family tree: which past incidents this change was flagged because of
+        learnedFrom: past ? learnedFromFindings(past.findings) : [],
+        // R4 what-if: which checks fire as of the release day at each recent-incident window (ids only, small)
+        fired: ctxAt ? whatIfGrid(ctxAt) : null,
         synthetic: !!i.properties?.[SYNTH],
       };
     }),
@@ -150,11 +154,33 @@ async function shippedPoints(projectKey, ctxOf) {
   return points.filter(Boolean);
 }
 
+/** Everything the scorecard's what-if slider needs to recompute in the browser. */
+function whatIfData(ships, pairs, synthetic, config = {}) {
+  const windowDays = config.windowDays ?? DEFAULT_CONFIG.windowDays;
+  const levels = { ...DEFAULT_CONFIG.levels, ...config.levels };
+  const withGrid = ships.filter((s) => s.fired);
+  return {
+    windows: whatIfWindows(windowDays),
+    defaultWindow: windowDays,
+    levels,
+    synthetic,
+    limit: MAX_SHIPS,
+    ships: withGrid.map(({ key, summary, releasedAt, fired }) => ({ key, summary, releasedAt, fired })),
+    causes: pairs.filter((p) => withGrid.some((s) => s.key === p.changeKey)).map(({ incidentKey, changeKey }) => ({ incidentKey, changeKey })),
+  };
+}
+
+/** Check ids that fire on an as-of context at each what-if window; levels and other settings stay as configured. */
+function whatIfGrid(ctxAt) {
+  const config = { ...DEFAULT_CONFIG, ...ctxAt.config, levels: { ...DEFAULT_CONFIG.levels, ...ctxAt.config?.levels } };
+  return Object.fromEntries(whatIfWindows(config.windowDays).map((w) => [w, [...new Set(checkChange({ ...ctxAt, config: { ...config, windowDays: w } }).findings.map((f) => f.checkId))]]));
+}
+
 /** Hindsight: for each incident caused by a change here, would Flashback have flagged that change when it shipped? */
 export async function radarReplay(projectKey, { refresh = false } = {}) {
   if (!refresh) {
     const cached = await getReplayCache(projectKey);
-    if (cached?.evaluation && cached?.timeline) return cached; // older caches lack the scorecard / timeline: rebuild once
+    if (cached?.evaluation?.whatIf && cached?.timeline) return cached; // older caches lack the scorecard / timeline / what-if: rebuild once
   }
   // one gatherContext per change, shared by the replay and the trend
   const ctxs = new Map();
@@ -184,7 +210,7 @@ export async function radarReplay(projectKey, { refresh = false } = {}) {
   const incidents = replays.map((r) => ({ key: r.incident.key, summary: r.incident.summary, occurredAt: r.incident.occurredAt, changeKey: r.change.key }));
   const trend = buildTrend(ships, incidents, { now: new Date().toISOString() });
   const synthetic = ships.some((s) => s.synthetic) || pairs.some((p) => p.synthetic);
-  const evaluation = { ...evaluate(ships, pairs, { synthetic, limit: MAX_SHIPS }), outcomes: acceptedOutcomes(ships), outcomeDays: OUTCOME_DAYS };
+  const evaluation = { ...evaluate(ships, pairs, { synthetic, limit: MAX_SHIPS }), outcomes: acceptedOutcomes(ships), outcomeDays: OUTCOME_DAYS, whatIf: whatIfData(ships, pairs, synthetic, await getConfig()) };
   const timeline = buildTimeline(ships, replays, { now: new Date().toISOString() });
   const result = fitResult({ at: new Date().toISOString(), caught, total, replays, skipped, trend, evaluation, timeline });
   await setReplayCache(projectKey, result);

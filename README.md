@@ -53,8 +53,13 @@ team knew that day: before "Same seat sold to two fans", the release that caused
 earlier postmortem ("Any change to seat availability must be load-tested at on-sale traffic"). A running counter shows
 how many incidents Flashback would have warned about so far.
 
-**Release Radar** (project page, next to Board and List) has three tabs: every open change sorted by risk, the project's
-ledger, and **Replay**. The ledger opens with **risk receipts**: every accepted risk as a receipt (who, why,
+**Release Radar** (project page, next to Board and List) has five tabs: the **Flashback** timeline, the **Learning
+loop**, every open change sorted by risk, the project's ledger, and **Accuracy**. The **Learning loop** is an incident
+family tree: for each incident, the change that caused it, the lesson the team wrote, and the later changes that lesson
+flagged (shipped or still open); when a flagged change later caused an incident itself, an arc carries the chain into
+that incident's row. On demo data it shows 4 full loops, ending at the open hero change TIX-40. **Accuracy** adds a
+**what-if** panel: move the "recent incident" window (30 to 365 days) or switch checks off, and recall and precision
+recompute in the browser from the checks each change fired as of its release day (no fetch). The ledger opens with **risk receipts**: every accepted risk as a receipt (who, why,
 when) stamped with how it turned out: _Bit back_ (the change caused an incident within 30 days), _Incident nearby_
 (same area, not linked), _Held up_, or _Watching_. Only risks accepted before release get an outcome.
 **Replay** Replay re-runs the checks on the changes that
@@ -121,7 +126,7 @@ ledger entries are cleared, and the Confluence space is reused. Tip for a clean 
   show their outcome (one followed by the incident it caused a day later, one by an unrelated incident in the same area).
 - Full loop verified on the demo site: Blocked → fix → fix → acknowledge → Ready → released, and the follow-up
   incident shows the recorded history.
-- 102 tests (`npm test`): verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
+- 111 tests (`npm test`): verdict rules, every check, acknowledgement, as-of reconstruction, lessons parsing, replay, incident
   backlink, release gate, map ↔ finding links, post-release wording, reset scope, Radar ordering and ledger scope, AI tool output.
 
 ## Data and privacy
