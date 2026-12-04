@@ -156,7 +156,7 @@ npm run build                 # build the Custom UI
 forge register                # first time only: creates your own app id
 forge deploy -e development
 forge install                 # pick your site; repeat for Jira and Confluence
-forge variables set --encrypt PRECEDENT_LEDGER_KEY <32+ random characters>   # turns on ledger signing
+forge variables set --encrypt FLASHBACK_LEDGER_KEY <32+ random characters>   # turns on ledger signing
 ```
 
 Then open **Jira settings → Apps → Flashback → Load demo scenario**. It creates Stagedoor, a fictional

@@ -105,7 +105,7 @@ export default function Panel({ context }) {
   if (!result) return <Skeleton />;
   // Same findings, explained in conversation by the Flashback Rovo agent (rules decide, AI explains).
   const onAsk = (prompt) =>
-    rovo.open({ type: 'forge', agentName: 'Flashback', agentKey: 'precedent-agent', prompt }).catch((e) => setNotice({ tone: 'error', text: `Couldn't open Rovo: ${e.message}` }));
+    rovo.open({ type: 'forge', agentName: 'Flashback', agentKey: 'flashback-agent', prompt }).catch((e) => setNotice({ tone: 'error', text: `Couldn't open Rovo: ${e.message}` }));
 
   if (result.incident) {
     const onLessonsSaved = (r) => {

@@ -1,26 +1,26 @@
 modules:
   jira:issuePanel:
-    - key: precedent-panel
+    - key: flashback-panel
       resource: ui
       resolver:
         function: resolver
       title: Flashback
       icon: resource:icons;flashback.svg
   jira:adminPage:
-    - key: precedent-admin
+    - key: flashback-admin
       resource: ui
       resolver:
         function: resolver
       title: Flashback
   jira:projectPage:
-    - key: precedent-radar
+    - key: flashback-radar
       resource: ui
       resolver:
         function: resolver
       title: Release Radar
       icon: resource:icons;flashback.svg
   confluence:contentBylineItem:
-    - key: precedent-byline
+    - key: flashback-byline
       resource: ui
       resolver:
         function: resolver
@@ -31,15 +31,15 @@ modules:
       dynamicProperties:
         function: byline-properties
   jira:entityProperty:
-    - key: precedent-ledger-index
+    - key: flashback-ledger-index
       entityType: issue
-      propertyKey: precedent.ledger
+      propertyKey: flashback.ledger
       values:
         - path: lastTs
           type: number
-          searchAlias: precedentLedgerTs
+          searchAlias: flashbackLedgerTs
   rovo:agent:
-    - key: precedent-agent
+    - key: flashback-agent
       name: Flashback
       description: Flashes back through the team's past incidents, postmortems and runbooks to explain whether a Jira change is safe to ship, replays old incidents, and records who accepted which risk.
       prompt: resource:rovo;prompt.txt
@@ -58,7 +58,7 @@ modules:
         - save-lessons
         - evaluate-project
   rovo:mcp:
-    - key: precedent-mcp
+    - key: flashback-mcp
       name: Flashback
       tools:
         - check-change
@@ -181,7 +181,7 @@ modules:
           required: false
           description: The Jira project key, for example TIX. Defaults to the current issue's project.
   jira:workflowValidator:
-    - key: precedent-release-validator
+    - key: flashback-release-validator
       name: Flashback release check
       description: Blocks this transition while Flashback has open must-fix findings on the issue.
       function: validator

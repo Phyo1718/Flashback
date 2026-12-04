@@ -6,7 +6,7 @@ import { asOf } from './context.js';
 
 // Only findings that come from organisational memory count as "caught". Generic hygiene
 // (no rollback plan, owner not watching) is reported but doesn't inflate the score.
-export const PRECEDENT_CHECKS = new Set(['area-broke-before', 'lessons-learned', 'stale-runbook', 'active-fire']);
+export const HISTORY_CHECKS = new Set(['area-broke-before', 'lessons-learned', 'stale-runbook', 'active-fire']);
 
 /**
  * @param {object} changeCtx  live context of the causing change (gatherContext)
@@ -16,17 +16,17 @@ export const PRECEDENT_CHECKS = new Set(['area-broke-before', 'lessons-learned',
 export function replayIncident(changeCtx, incident, releasedAt) {
   const past = asOf(changeCtx, releasedAt);
   const result = checkChange(past);
-  const precedent = result.findings.filter((f) => PRECEDENT_CHECKS.has(f.checkId));
+  const fromHistory = result.findings.filter((f) => HISTORY_CHECKS.has(f.checkId));
   return {
     incident: { key: incident.key, summary: incident.summary, occurredAt: incident.occurredAt },
     change: { key: changeCtx.issue.key, summary: changeCtx.issue.summary, releasedAt },
-    caught: precedent.length > 0,
+    caught: fromHistory.length > 0,
     verdict: result.verdict,
     findings: result.findings,
-    precedentFindings: precedent,
+    historyFindings: fromHistory,
     approximations: past.approximations,
     // honest explanation for misses
-    missReason: precedent.length ? null : past.incidents.length ? 'Earlier incidents existed but none were recent or related enough.' : `No earlier incident in ${changeCtx.area?.name ?? 'this area'}: there was no precedent to learn from.`,
+    missReason: fromHistory.length ? null : past.incidents.length ? 'Earlier incidents existed but none were recent or related enough.' : `No earlier incident in ${changeCtx.area?.name ?? 'this area'}: there was no precedent to learn from.`,
   };
 }
 
