@@ -142,5 +142,5 @@ test('replay: first incident in an area is an honest miss; later one is caught v
   later.lessons.push({ incidentKey: 'OPS-10', text: 'Throttle webhook replays.' });
   const hit = replayIncident(later, later.incidents[0], '2026-10-20T00:00:00.000Z');
   assert.equal(hit.caught, true);
-  assert.ok(hit.precedentFindings.some((f) => f.id === 'lessons-learned:OPS-10'));
+  assert.ok(hit.historyFindings.some((f) => f.id === 'lessons-learned:OPS-10'));
 });

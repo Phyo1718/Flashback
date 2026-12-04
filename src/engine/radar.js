@@ -45,8 +45,8 @@ export function replayRow(r) {
     change: r.change,
     caught: r.caught,
     verdict: r.verdict,
-    fired: r.precedentFindings.map(({ checkId, title, detail, quotes }) => ({ checkId, title, detail, quotes: quotes ?? [] })),
-    otherFindings: r.findings.filter((f) => !r.precedentFindings.includes(f)).map((f) => f.title),
+    fired: r.historyFindings.map(({ checkId, title, detail, quotes }) => ({ checkId, title, detail, quotes: quotes ?? [] })),
+    otherFindings: r.findings.filter((f) => !r.historyFindings.includes(f)).map((f) => f.title),
     missReason: r.missReason,
     approximations: r.approximations,
   };

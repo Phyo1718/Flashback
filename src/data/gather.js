@@ -9,7 +9,7 @@ import { annotateLessons, approvalsFrom } from '../engine/learn.js';
 // Builds the normalised context (see engine/context.js) for one change, from live Jira/JSM/Confluence data.
 // REST is the primary path; every call runs asUser.
 
-export const SYNTH = 'precedent.synthetic'; // issue property holding labelled demo dates
+export const SYNTH = 'flashback.synthetic'; // issue property holding labelled demo dates
 const ISSUE_FIELDS = ['summary', 'status', 'assignee', 'reporter', 'description', 'components', 'labels', 'subtasks', 'issuelinks', 'created', 'priority', 'resolutiondate', 'project', 'issuetype'];
 const SERIOUS_PRIORITIES = ['Highest', 'High', 'Critical', 'Blocker'];
 const REVIEWED_RE = /last\s+reviewed:?\s*(\d{4}-\d{2}-\d{2})/i;

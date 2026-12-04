@@ -285,7 +285,7 @@ npm run build
 forge register                 # first time only
 forge deploy -e development
 forge install                  # choose your site and Jira; run again for Confluence
-forge variables set --encrypt PRECEDENT_LEDGER_KEY <at least 32 random characters>
+forge variables set --encrypt FLASHBACK_LEDGER_KEY <at least 32 random characters>
 forge deploy -e development    # variables take effect on the next deploy
 ```
 
@@ -295,6 +295,8 @@ Without the ledger key Flashback still works, but signing is off and the ledger 
 1. Go to **Jira settings → Apps → Flashback**.
 2. Click **Load demo scenario** and wait for the steps to finish (about a minute).
 3. You land on the hero change. Everything created is labelled `flashback-demo` and marked as synthetic data.
+4. The Flashback panel is already open on the demo changes and incidents. On any other issue, Jira shows an app's
+   panel only after someone clicks the **Flashback** icon under the issue title once (a Forge rule for all apps).
 
 ### 3.3 The demo cast
 **Stagedoor** is a fictional concert-ticketing company. Friday is a stadium on-sale.
@@ -335,7 +337,7 @@ Issue keys differ per site, so the guides use issue titles.
 
 ### 4.1 Read a verdict
 1. Open any change, for example **"Shorten seat hold from 10 to 3 minutes before Friday's stadium on-sale"**.
-2. Scroll to the **Flashback** panel. The header shows the verdict (🔴 **Blocked**), a one-line reason, the
+2. Scroll to the **Flashback** panel (not there? click the Flashback icon under the title once). The header shows the verdict (🔴 **Blocked**), a one-line reason, the
    counts ("1 must fix · 4 to review") and how much was searched.
 3. Below are the **findings**, worst first. Each has a level tag, a title, the detail, quoted lessons and
    evidence chips. Click a chip to open the incident, page or person.
@@ -503,14 +505,13 @@ are kept only in the page. Nothing is sent anywhere.
 
 | What | Where |
 |---|---|
-| Team settings | Jira app property `precedent-config` |
-| Accepted risks on an issue | Jira issue property `precedent.acks` (signed) |
-| Ledger of an issue | Jira issue property `precedent.ledger` (signed chain) |
+| Team settings | Jira app property `flashback-config` |
+| Accepted risks on an issue | Jira issue property `flashback.acks` (signed) |
+| Ledger of an issue | Jira issue property `flashback.ledger` (signed chain) |
 | Approved lessons | Confluence page next to the postmortem |
 | Demo seed progress, replay cache | Forge storage (KVS) |
-| Ledger signing key | Encrypted Forge variable `PRECEDENT_LEDGER_KEY` |
+| Ledger signing key | Encrypted Forge variable `FLASHBACK_LEDGER_KEY` |
 
-(The `precedent` names are kept from before the rename so existing signed data stays valid.)
 
 ### 5.3 Glossary
 

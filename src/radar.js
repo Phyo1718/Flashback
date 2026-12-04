@@ -36,7 +36,7 @@ export async function radarChanges(projectKey) {
  * Accepted risks on shipped changes carry their outcome (M13): incidents in the same area within 30 days of release.
  */
 export async function radarLedger(projectKey) {
-  const jql = `project = ${jqlQuote(projectKey)} AND precedentLedgerTs > 0 ORDER BY updated DESC`;
+  const jql = `project = ${jqlQuote(projectKey)} AND flashbackLedgerTs > 0 ORDER BY updated DESC`;
   const issues = await searchJql(jql, ['summary', 'resolutiondate', 'components', 'labels', 'status'], [LEDGER_PROP, SYNTH], 100);
   const perIssue = issues.map((i) => ({ issue: i, entries: verifiedLedger(i.key, i.properties?.[LEDGER_PROP]).entries }));
   const outcomes = await ledgerOutcomes(perIssue).catch((e) => (console.warn('ledger outcomes failed', e.message), new Map()));

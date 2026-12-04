@@ -49,7 +49,7 @@ async function riskBeforeIncident(ctx) {
   const self = ctx.incidents.find((i) => i.key === ctx.issue.key);
   if (!ctx.area || !self?.occurredAt) return [];
   const name = ctx.area.name;
-  const jql = `(component = ${jqlQuote(name)} OR labels = ${jqlQuote(`area:${name}`)}) AND statusCategory = Done AND precedentLedgerTs > 0 ORDER BY updated DESC`;
+  const jql = `(component = ${jqlQuote(name)} OR labels = ${jqlQuote(`area:${name}`)}) AND statusCategory = Done AND flashbackLedgerTs > 0 ORDER BY updated DESC`;
   const issues = await searchJql(jql, ['summary', 'resolutiondate', 'labels', 'issuetype'], [SYNTH, LEDGER_PROP], 50);
   const changes = issues
     .filter((i) => !isIncident({ labels: i.fields?.labels, issueType: i.fields?.issuetype?.name }))

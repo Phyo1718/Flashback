@@ -1,4 +1,7 @@
-import { jira, confluence, route } from '../data/http.js';
+import { getAppContext } from '@forge/api';
+import { jira, confluence, route, assumeTrustedRoute } from '../data/http.js';
+import { ISSUE_KEY_RE } from '../service.js';
+import { panelPropertyKey, panelOpenValue } from '../engine/panel.js';
 import { textToAdf } from '../data/adf.js';
 import { areaLabel, gatherContext } from '../data/gather.js';
 import { asOf } from '../engine/context.js';
@@ -25,7 +28,7 @@ export const STEPS = [
   { id: 'finish', label: 'Wrapping up' },
 ];
 
-const SYNTH = 'precedent.synthetic';
+const SYNTH = 'flashback.synthetic';
 const daysAgoIso = (d, h = 0) => new Date(Date.now() - d * 864e5 + h * 36e5).toISOString();
 
 async function exists(r) {
@@ -329,6 +332,13 @@ const steps = {
         const res = await confluence.get(route`/wiki/api/v2/spaces?keys=${state.prev.spaceKey}`);
         if (res.results?.length) {
           state.spaceKey = state.prev.spaceKey;
+          // A space reused from before the rename keeps its old name ("… (Precedent demo)"): bring it up to date.
+          // Best effort: a failed rename only leaves the old name, it never stops the seed.
+          if (res.results[0].name !== SPACE.name) {
+            await confluence
+              .put(route`/wiki/rest/api/space/${state.spaceKey}`, { name: SPACE.name, description: { plain: { value: SYNTH_NOTE, representation: 'plain' } } })
+              .catch((e) => console.warn('Could not rename the reused demo space', e.message));
+          }
           return;
         }
       }
@@ -391,9 +401,35 @@ const steps = {
     await setConfig({ incidentJql: 'labels = incident', demo: { changesKey: state.changesKey, incidentsKey: state.incidentsKey, spaceKey: state.spaceKey } });
     state.heroKey = state.keys.hero;
     state.contrastKey = state.keys.contrast;
+    await openPanels([...DEMO_CHANGES.map((c) => state.keys[c.id]), ...Object.values(state.incidentKeys ?? {})]);
     state.done = true;
   },
 };
+
+/**
+ * Pre-open the Flashback panel on the demo issues people open first (engine/panel.js explains the property).
+ * Best effort only: any failure (no app context, changed format, permission) is logged and ignored, so the seed
+ * always finishes and the panel at worst needs its usual one click.
+ */
+async function openPanels(keys) {
+  try {
+    const { appAri, environmentAri } = getAppContext();
+    const propKey = panelPropertyKey(appAri?.appId, environmentAri?.environmentId);
+    if (!propKey) return;
+    // The property key contains "/" (an ARI), which the route`` helper rejects as path manipulation. Both parts are
+    // encoded here and come from trusted sources: issue keys the seeder just created, ids from the Forge runtime.
+    const safe = keys.filter((k) => typeof k === 'string' && ISSUE_KEY_RE.test(k));
+    const results = await Promise.allSettled(
+      safe.map(async (key) =>
+        jira.put(assumeTrustedRoute(`/rest/api/3/issue/${encodeURIComponent(key)}/properties/${encodeURIComponent(propKey)}`), panelOpenValue()),
+      ),
+    );
+    const failed = results.filter((r) => r.status === 'rejected');
+    if (failed.length) console.warn(`Panel pre-open: ${failed.length} of ${results.length} failed`, failed[0].reason?.message);
+  } catch (e) {
+    console.warn('Panel pre-open skipped', e.message);
+  }
+}
 
 export async function seedStatus() {
   const s = await getSeed();
